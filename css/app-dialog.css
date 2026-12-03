@@ -1,0 +1,248 @@
+/**
+ * app-dialog.css
+ * 应用级统一确认/输入弹窗样式表
+ *
+ * — 为什么这么写 —
+ * 1. 组件必须压过目前最高的云同步弹窗（z-index: 99999），因此统一使用 100000；
+ * 2. 全部颜色使用主题变量，确保 9 套主题与深浅色模式下不出现突兀白块或低对比文字；
+ * 3. 动画只做淡入、轻微位移与缩放，并尊重 prefers-reduced-motion，避免影响眩晕敏感用户。
+ */
+
+.app-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 100000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    box-sizing: border-box;
+    background: rgba(0, 0, 0, 0.48);
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+
+.app-dialog-overlay.app-dialog-visible {
+    opacity: 1;
+}
+
+.app-dialog-overlay.app-dialog-closing {
+    opacity: 0;
+}
+
+.app-dialog-panel {
+    width: 90%;
+    max-width: 440px;
+    max-height: 86vh;
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: var(--bg-medium);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-lg);
+    box-shadow: var(--shadow-lg);
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.app-dialog-visible .app-dialog-panel {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+}
+
+.app-dialog-closing .app-dialog-panel {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+}
+
+.app-dialog-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 18px 20px 10px;
+}
+
+.app-dialog-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.app-dialog-icon-normal {
+    color: var(--primary-color);
+}
+
+.app-dialog-icon-danger {
+    color: var(--danger-color);
+}
+
+.app-dialog-icon-warning {
+    color: var(--accent-orange, #f59e0b);
+}
+
+.app-dialog-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 17px;
+    font-weight: 600;
+    line-height: 1.4;
+}
+
+.app-dialog-body {
+    padding: 4px 20px 18px;
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.app-dialog-message {
+    max-height: 60vh;
+    overflow-y: auto;
+    color: var(--text-primary);
+    font-size: 14px;
+    line-height: 1.7;
+    white-space: pre-line;
+    word-break: break-word;
+}
+
+.app-dialog-input {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 14px;
+    padding: 10px 12px;
+    color: var(--text-primary);
+    background: var(--bg-light);
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md);
+    outline: none;
+    font-size: 14px;
+    line-height: 1.5;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.app-dialog-input::placeholder {
+    color: var(--text-secondary);
+}
+
+.app-dialog-input:focus {
+    border-color: var(--primary-color);
+    box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.16);
+}
+
+.app-dialog-input:disabled {
+    opacity: 0.7;
+}
+
+.app-dialog-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 14px 20px 18px;
+    border-top: 1px solid var(--border-color);
+}
+
+.app-dialog-button {
+    min-height: 36px;
+    padding: 8px 16px;
+    border-radius: var(--radius-md);
+    border: 1px solid transparent;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.app-dialog-button:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
+}
+
+.app-dialog-button:disabled {
+    cursor: default;
+    opacity: 0.65;
+}
+
+.app-dialog-cancel {
+    color: var(--text-primary);
+    background: var(--bg-light);
+    border-color: var(--border-color);
+}
+
+.app-dialog-cancel:hover:not(:disabled) {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+}
+
+.app-dialog-confirm {
+    color: var(--text-primary);
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+}
+
+.app-dialog-confirm:hover:not(:disabled) {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+
+.app-dialog-confirm-danger {
+    background: var(--danger-color);
+    border-color: var(--danger-color);
+}
+
+.app-dialog-confirm-danger:hover:not(:disabled) {
+    background: var(--danger-hover);
+    border-color: var(--danger-hover);
+}
+
+/* 浅色主题的主色/危险色按钮需要白色文字；不新增硬编码颜色，复用浅色主题中的面板变量（其值就是浅色 surface） */
+body[data-theme="light"] .app-dialog-confirm {
+    color: var(--bg-medium);
+}
+
+/* 深色主题下遮罩需要更深，阴影和边框也要增强层次，避免面板融入深色背景 */
+body[data-theme="dark"] .app-dialog-overlay {
+    background: rgba(0, 0, 0, 0.64);
+}
+
+body[data-theme="dark"] .app-dialog-panel {
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.58), 0 5px 14px rgba(0, 0, 0, 0.36);
+}
+
+body[data-theme="dark"] .app-dialog-input:focus {
+    box-shadow: 0 0 0 3px rgba(var(--primary-rgb), 0.28);
+}
+
+@media (max-width: 600px) {
+    .app-dialog-overlay {
+        padding: 12px;
+    }
+
+    .app-dialog-panel {
+        width: 92vw;
+        max-width: 92vw;
+    }
+
+    .app-dialog-footer {
+        gap: 8px;
+    }
+
+    .app-dialog-button {
+        flex: 1 1 0;
+        min-height: 40px;
+        padding-left: 10px;
+        padding-right: 10px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .app-dialog-overlay,
+    .app-dialog-panel {
+        transition: none;
+    }
+}

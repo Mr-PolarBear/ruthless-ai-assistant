@@ -5,7 +5,7 @@ export const regexPatterns = {
   escapeSpecialChars: /[.*+?^${}()|[\]\\]/g,
   timestampFormat: /:/g,
   languageMatch: /language-(\w+)/,
-  thinkTag: /<(think|thinking)\b[^>]*>([\s\S]*?)<\/\1>\s*/g,
+  thinkTag: /<(think|thinking)\b[^>]*>([\s\S]*?)<\/\1>\s*/gi,
   zeroWidthSpace: /\u200B/g,
   // 乌鸦：新增一个更全面的智能引号匹配，用于显示时高亮。包含了多种语言的引号。
   smartQuotes: /(<[^>]+>)|(".*?")|(\u201C.*?\u201D)|(\u00AB.*?\u00BB)|(「.*?」)|(『.*?』)|(\uFF02.*?\uFF02)/gim,
@@ -135,5 +135,10 @@ export const regexPatterns = {
   // AI 后台任务中转：匹配 SSE 数据行前缀
   sseDataLine: new RegExp(`^data:\\s*`),
   // AI 后台任务中转：匹配 SSE [DONE] 终态标记
-  sseDoneTag: new RegExp(`^\\[DONE\\]$`)
+  sseDoneTag: new RegExp(`^\\[DONE\\]$`),
+
+  // Token 统计拆分：提取流式开头未闭合思考标签内部的思考文本（示例："<think>推理中..." -> "推理中..."）
+  unclosedThinkLeadingExtract: new RegExp(`^\\s*<(?:think|thinking)\\b[^>]*>([\\s\\S]*)$`, 'i'),
+  // Token 统计估算：匹配连续英文字符与数字分段（示例："hello 123 世界" -> ["hello", "123"]）
+  engTokenSegment: new RegExp(`[a-zA-Z0-9]+`, 'g')
 };

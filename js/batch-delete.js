@@ -5,6 +5,7 @@ import { saveToLocalStorage } from './utils.js?v=temp';
 import { renderHistory } from './sidebar.js?v=temp';
 import { notify } from './ui-updater.js?v=temp';
 import { draftManager } from './services/draft-manager.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 export function initBatchDelete() {
     if (dom.batchDeleteBtn) {
@@ -132,7 +133,12 @@ async function handleBatchDelete() {
     const count = state.selectedConvIds.size;
     if (count === 0) return;
     
-    if (!confirm(`确定要将选中的 ${count} 个会话移入回收站吗？\n（回收站将安全保留 10 天，随时可恢复）`)) return;
+    if (!(await showConfirm({
+        title: '批量移入回收站',
+        message: `确定要将选中的 ${count} 个会话移入回收站吗？\n（回收站将安全保留 10 天，随时可恢复）`,
+        confirmText: '移入回收站',
+        danger: true
+    }))) return;
     
     const { trashManager } = await import('./services/trash-manager.js?v=temp');
     await trashManager.batchMoveToTrash(state.selectedConvIds);

@@ -437,7 +437,7 @@ if ($isCdn) {
 } else {
     Write-Host "[2/3] 内网离线模式：保留全部本地库与内置字体文件..." -ForegroundColor Green
 
-    # 内网离线版专属处理：移除开源代码仓库地址（GitHub/Gitee）
+    # 内网离线版专属处理 1：移除开源代码仓库地址（GitHub/Gitee）
     $tempModals = Join-Path $tempDir "modals.html"
     if (Test-Path $tempModals) {
         $modalsHtml = [System.IO.File]::ReadAllText($tempModals, [System.Text.Encoding]::UTF8)
@@ -445,6 +445,64 @@ if ($isCdn) {
         $modalsHtml = $modalsHtml -replace '(?s)<!--\s*PROJECT_REPO_LINKS_START\s*-->.*?<!--\s*PROJECT_REPO_LINKS_END\s*-->\r?\n?', ''
         [System.IO.File]::WriteAllText($tempModals, $modalsHtml, $utf8NoBom)
         Write-Host "      ✅ 已按内网离线版规范隐藏/移除开源代码仓库地址 (GitHub/Gitee)" -ForegroundColor Gray
+    }
+
+    # 内网离线版专属处理 2：注入内网默认 API（锁定不可删/刷新兜底）与「对https自签名信任」链接
+    # — 为什么这么写 —
+    # 1. 仅在构建临时沙盒目录注入，源码区与 GitHub 发布版 0 侵入、0 敏感信息残留；
+    # 2. 优先读取本地私有的 intranet.local.json（已加入 .gitignore 与 sync-release 排除项）；
+    # 3. 校验 JSON 合法后直接原样注入文本，避免 PowerShell 5.1 ConvertTo-Json 单元素数组拍平坑。
+    $intranetPatchSrc = Join-Path $toolDir "intranet-patch.js"
+    $intranetConfigLocal = Join-Path $toolDir "intranet.local.json"
+
+    if (-not (Test-Path $intranetPatchSrc)) {
+        Write-Host "      ⚠️ 警告: 未找到 intranet-patch.js，已跳过内网补丁注入。" -ForegroundColor Yellow
+    } elseif (-not (Test-Path $intranetConfigLocal)) {
+        Write-Host "      ❌ 错误: 未找到内网配置文件 $intranetConfigLocal !" -ForegroundColor Red
+        Write-Host "         为防止误打假地址模板包，已中止打包。请先确认 intranet.local.json 已拉取或配置。" -ForegroundColor Yellow
+        exit 1
+    } else {
+        try {
+            $rawConfigJson = [System.IO.File]::ReadAllText($intranetConfigLocal, [System.Text.Encoding]::UTF8).Trim().TrimStart([char]0xFEFF)
+            $parsedConfig = $rawConfigJson | ConvertFrom-Json
+
+            $patchTemplate = [System.IO.File]::ReadAllText($intranetPatchSrc, [System.Text.Encoding]::UTF8)
+            $placeholder = '/*__INTRANET_CONFIG_PLACEHOLDER__*/ null'
+            if ($patchTemplate.Contains($placeholder)) {
+                $patchFinal = $patchTemplate.Replace($placeholder, $rawConfigJson)
+                $tempPatchJs = Join-Path $tempDir "js\intranet-patch.js"
+                [System.IO.File]::WriteAllText($tempPatchJs, $patchFinal, $utf8NoBom)
+
+                # 在 index.html 的主模块加载前同步引入，确保先于 loadState() 写入默认内网 API
+                $tempIndex = Join-Path $tempDir "index.html"
+                if (Test-Path $tempIndex) {
+                    $idxHtml = [System.IO.File]::ReadAllText($tempIndex, [System.Text.Encoding]::UTF8)
+                    $injectTag = "    <script src=`"js/intranet-patch.js?v=$releaseVersion`"></script>`r`n    <script type=`"module`">"
+                    $idxHtmlNew = [System.Text.RegularExpressions.Regex]::Replace(
+                        $idxHtml,
+                        '[ \t]*<script\s+type=["'']module["'']>',
+                        $injectTag,
+                        1
+                    )
+                    if ($idxHtmlNew -ne $idxHtml) {
+                        [System.IO.File]::WriteAllText($tempIndex, $idxHtmlNew, $utf8NoBom)
+                        $apiList = if ($parsedConfig.defaultApis) { @($parsedConfig.defaultApis) } else { @() }
+                        $apiCount = ($apiList | Measure-Object).Count
+                        Write-Host "      ✅ 已注入内网专属补丁 (配置: intranet.local.json | 默认 API: $apiCount 个 | 自签名信任链接: $($parsedConfig.enableSelfSignedTrustLink -ne $false))" -ForegroundColor Gray
+                        foreach ($apiItem in $apiList) {
+                            Write-Host "         -> [$($apiItem.id)] $($apiItem.name) | URL: $($apiItem.url) | Model: $($apiItem.model)" -ForegroundColor Cyan
+                        }
+                    } else {
+                        Write-Host "      ⚠️ 警告: 未在 index.html 中找到 <script type=`"module`"> 锚点，内网补丁未挂载！" -ForegroundColor Yellow
+                    }
+                }
+            } else {
+                Write-Host "      ⚠️ 警告: intranet-patch.js 中未找到配置占位符，跳过注入！" -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "      ❌ 内网配置解析或注入失败 ($intranetConfigLocal): $($_.Exception.Message)" -ForegroundColor Red
+            exit 1
+        }
     }
 }
 

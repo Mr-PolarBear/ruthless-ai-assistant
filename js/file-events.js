@@ -14,7 +14,8 @@ import {
     DEFAULT_AVATAR, currentConversationIdForAvatar
 } from './modals.js?v=temp';
 import { renderChatMessages } from './renderer.js?v=temp';
-import { saveAppSettings, exportConfig, exportAllConversations, saveToLocalStorage } from './utils.js?v=temp';
+import { saveAppSettings, exportConfig, saveToLocalStorage } from './utils.js?v=temp';
+import { executeConversationBackup } from './services/backup-reminder.js?v=temp';
 import { saveAvatar, deleteAvatar, saveConversation } from './db.js?v=temp';
 import { renderHistory } from './sidebar.js?v=temp';
 // 乌鸦：导入文档解析服务
@@ -23,6 +24,8 @@ import { isDocumentFile, parseDocumentFile, getDocumentType, MAX_DOCUMENT_SIZE_B
 import { notify, showErrorDialog, updateSendButtonState } from './ui-updater.js?v=temp';
 // 导入配置导出多选弹窗
 import { openExportConfigModal, setupExportConfigModalEvents } from './modals/export-config-modal.js?v=temp';
+import { showAlert } from './modals/app-dialog.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 /**
  * Sets up file-related event listeners
@@ -374,7 +377,8 @@ function setupExportEvents() {
     }
     
     if (dom.exportAllConversationsBtn) {
-        dom.exportAllConversationsBtn.addEventListener('click', exportAllConversations);
+        // 旧“全部导出”统一跳转 zip 备份弹窗，并预勾选“会话 + 记忆总结 + 头像”
+        dom.exportAllConversationsBtn.addEventListener('click', executeConversationBackup);
     }
 }
 
@@ -563,7 +567,7 @@ export async function handleFiles(files) {
         // 乌鸦：处理错误文件
         if (errorFiles.length) {
             const errorMsg = `发现问题文件：\n${errorFiles.join('\n')}\n\n支持的文件类型: ${allowedExtensions.join(', ')}\n文本/图片最大: 2MB，文档最大: 10MB`;
-            alert(errorMsg);
+            showAlert({ title: '部分文件无法添加', message: errorMsg, type: 'warning' });
             if (filesToAdd.length === 0) return;
         }
         
@@ -571,7 +575,7 @@ export async function handleFiles(files) {
         processValidFiles(filesToAdd);
     } catch (error) {
         console.error('乌鸦错误 - 文件处理失败:', error);
-        alert('文件处理出错，请重试');
+        notify.error('文件处理出错，请重试');
     }
 }
 
@@ -612,14 +616,14 @@ function processValidFiles(filesToAdd) {
             if (actualIsImage && e.target.result) {
                 const base64Data = e.target.result;
                 if (!base64Data.startsWith('data:image/')) {
-                    alert(`文件 ${file.name} 不是有效的图片文件`);
+                    notify.warning(`文件 ${file.name} 不是有效的图片文件`);
                     readCount++;
                     if (readCount === totalNormal && documentFiles.length === 0) showAttachmentPreviewMulti();
                     return;
                 }
                 const allowedImageMimes = ['data:image/png', 'data:image/jpeg', 'data:image/jpg', 'data:image/gif', 'data:image/webp'];
                 if (!allowedImageMimes.some(mime => base64Data.startsWith(mime))) {
-                    alert(`文件 ${file.name} 不是支持的图片格式`);
+                    notify.warning(`文件 ${file.name} 不是支持的图片格式`);
                     readCount++;
                     if (readCount === totalNormal && documentFiles.length === 0) showAttachmentPreviewMulti();
                     return;
@@ -753,7 +757,7 @@ function handleUserAvatarInputChange(event) {
     // 限制头像文件大小为5MB
     const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
     if (file.size > MAX_AVATAR_SIZE_BYTES) {
-        alert('头像文件大小不能超过5MB！');
+        notify.warning('头像文件大小不能超过5MB！');
         return;
     }
 
@@ -793,7 +797,7 @@ function handleUserAvatarInputChange(event) {
  * Handles user avatar removal
  */
 async function handleUserAvatarRemove() {
-    if (confirm('确定要删除您的头像吗？')) {
+    if (await showConfirm({ title: '删除头像', message: '确定要删除您的头像吗？', confirmText: '删除', danger: true })) {
         const avatarId = state.appSettings.userAvatar?.id;
         if (state.appSettings.userAvatar && state.appSettings.userAvatar.type === 'indexeddb') {
             await deleteAvatar(avatarId);
@@ -820,7 +824,7 @@ async function handleUserAvatarRemove() {
  */
 async function handleUserAvatarCropConfirm() {
     if (!window.avatarCropper || !window.avatarCropper.ready) {
-        alert('裁剪器尚未准备好，请稍候。');
+        notify.warning('裁剪器尚未准备好，请稍候。');
         return;
     }
 
@@ -860,7 +864,7 @@ async function handleUserAvatarCropConfirm() {
 
     } catch (error) {
         console.error('处理头像裁剪和保存时出错:', error);
-        alert('无法裁剪或保存图片，请重试。');
+        notify.error('无法裁剪或保存图片，请重试。');
     }
 }
 
@@ -873,7 +877,7 @@ async function handleConversationAvatarInputChange(event) {
 
     const MAX_AVATAR_SIZE_BYTES = 5 * 1024 * 1024;
     if (file.size > MAX_AVATAR_SIZE_BYTES) {
-        alert('头像文件大小不能超过5MB！');
+        notify.warning('头像文件大小不能超过5MB！');
         return;
     }
 
@@ -913,7 +917,7 @@ async function handleConversationAvatarInputChange(event) {
 async function handleConversationAvatarRemove() {
     if (!currentConversationIdForAvatar) return;
 
-    if (confirm('确定要删除当前会话的头像吗？')) {
+    if (await showConfirm({ title: '删除会话头像', message: '确定要删除当前会话的头像吗？', confirmText: '删除', danger: true })) {
         const conv = state.conversations[currentConversationIdForAvatar];
         const avatarId = conv?.avatar?.id;
 
@@ -948,7 +952,7 @@ async function handleConversationAvatarRemove() {
 async function handleConversationAvatarCropConfirm() {
     if (!currentConversationIdForAvatar) return;
     if (!window.convAvatarCropper || !window.convAvatarCropper.ready) {
-        alert('裁剪器尚未准备好，请稍候。');
+        notify.warning('裁剪器尚未准备好，请稍候。');
         return;
     }
 
@@ -967,7 +971,7 @@ async function handleConversationAvatarCropConfirm() {
     try {
         const conv = state.conversations[currentConversationIdForAvatar];
         if (!conv) {
-            alert('找不到当前会话！');
+            notify.error('找不到当前会话！');
             return;
         }
 
@@ -1001,6 +1005,6 @@ async function handleConversationAvatarCropConfirm() {
 
     } catch (error) {
         console.error('处理会话头像裁剪和保存时出错:', error);
-        alert('无法裁剪或保存图片，请重试。');
+        notify.error('无法裁剪或保存图片，请重试。');
     }
 }

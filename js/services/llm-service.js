@@ -10,6 +10,7 @@ import { formatMessagePipeline, renderFormattedContent, updateReasoningContainer
 import { addOrUpdateMessageFooter, updateMessageActions, addCollapseButtonDuringStreaming, smartCollapseStateCheck } from '../message-manager.js?v=temp';
 import { updateFloatingButton } from '../floating-button.js?v=temp';
 import { countTokens, throttle, saveToLocalStorage, escapeHtml, extractThinkingFromContent, mergeReasoningParts, parseStreamingThinkContent, isFloorHiddenInConfig, isMessageHidden } from '../utils.js?v=temp';
+import { extractUsageReasoningTokens, splitAssistantTokens } from './token-stats.js?v=temp';
 import { scrollManager } from '../scroll-manager.js?v=temp';
 import { handleToolCalls, preRenderToolCallCards } from './mcp-handler.js?v=temp';
 // 乌鸦：多轮工具调用需要的额外导入
@@ -154,13 +155,17 @@ export async function handleNonStreamResponse(response, aiMessageId, convId, bra
         hasTriggeredFollowUp = toolCallResult.hasTriggeredFollowUp;
 
         // — 为什么这么写 —
-        // 优先使用 API 厂商返回的官方权威 usage Token（completion_tokens 或 total_tokens）
-        // 只有在 API 未返回 usage 时，才使用 countTokens(processedContent) 进行估算兜底
+        // 优先使用 API 厂商返回的官方权威 usage Token（completion_tokens 或 total_tokens）及推理 Token（reasoning_tokens）
+        // 只有在 API 未返回 usage 时，才使用 countTokens(fullContent || processedContent) 进行总输出估算兜底
         const apiTokens = responseData.usage?.completion_tokens || responseData.usage?.total_tokens;
+        const apiReasoningTokens = extractUsageReasoningTokens(responseData.usage);
+        if (apiReasoningTokens !== null) {
+            lastMessage.stats.reasoningTokens = apiReasoningTokens;
+        }
         if (typeof apiTokens === 'number' && apiTokens > 0) {
             lastMessage.stats.tokenCount = apiTokens;
         } else {
-            lastMessage.stats.tokenCount = countTokens(processedContent);
+            lastMessage.stats.tokenCount = countTokens(fullContent || processedContent);
         }
         lastMessage.content = processedContent;
 
@@ -183,7 +188,11 @@ export async function handleNonStreamResponse(response, aiMessageId, convId, bra
                 const contentEl = targetBubble.querySelector('.message-content');
 
                 if (allReasoningParts.length > 0) {
-                    updateReasoningContainer(targetBubble, allReasoningParts, false, true);
+                    const split = splitAssistantTokens(lastMessage);
+                    updateReasoningContainer(targetBubble, allReasoningParts, false, true, null, {
+                        reasoningTokens: split.thinkTokens,
+                        isEstimated: !split.isThinkOfficial
+                    });
                 }
 
                 const wasAtBottom = scrollManager.isNearBottom(10);
@@ -236,7 +245,11 @@ export async function handleNonStreamResponse(response, aiMessageId, convId, bra
             const contentEl = bubble.querySelector('.message-content');
             if (contentEl) {
                 if (allReasoningParts.length > 0) {
-                    updateReasoningContainer(bubble, allReasoningParts, false, true);
+                    const split = splitAssistantTokens(lastMessage);
+                    updateReasoningContainer(bubble, allReasoningParts, false, true, null, {
+                        reasoningTokens: split.thinkTokens,
+                        isEstimated: !split.isThinkOfficial
+                    });
                 }
                 const formattedHtml = await formatMessagePipeline(finalFullContent, 'assistant', currentMessageVisibleIndex, totalVisibleMessages);
                 renderFormattedContent(contentEl, formattedHtml);
@@ -692,6 +705,7 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
 
     let hasTriggeredFollowUp = false; // 乌鸦：跟踪是否触发了二次请求
     let officialUsageTokenCount = null; // 存储 API 官方返回的权威 Token 数量
+    let officialReasoningTokenCount = null; // 存储 API 官方返回的推理/思考 Token 数量
     // 乌鸦：记录已预渲染的工具调用块 raw，避免每个 token 循环重复插入占位卡片
     const preRenderedToolBlocks = new Set();
 
@@ -718,6 +732,10 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
                             } else if (typeof chunk.usage.total_tokens === 'number' && chunk.usage.total_tokens > 0) {
                                 officialUsageTokenCount = chunk.usage.total_tokens;
                             }
+                            const usageReasoning = extractUsageReasoningTokens(chunk.usage);
+                            if (usageReasoning !== null) {
+                                officialReasoningTokenCount = usageReasoning;
+                            }
                         }
 
                         const delta = chunk.choices?.[0]?.delta;
@@ -740,7 +758,8 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
                         console.warn("SSE数据解析警告：无法将数据解析为JSON，将作为纯文本处理:", dataStr, e);
                     }
 
-                    const liveContentForRender = initialContent + (reasoningContent ? reasoningContent : '') + finalContent;
+                    // 用 <thinking> 包裹 reasoningContent 仅用于估算总输出 Token（保持 t/s 包含思考阶段）
+                    const liveContentForRender = initialContent + (reasoningContent ? `<thinking>${reasoningContent}</thinking>` : '') + finalContent;
 
                     const { thinkingContent, mainContent: cleanedContent, isThinkingComplete: inlineThinkingComplete } = parseStreamingThinkContent(finalContent);
 
@@ -768,7 +787,13 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
 
                     if (!isFollowUp) {
                         lastMessage.stats.tokenCount = countTokens(liveContentForRender);
-                        lastMessage.content = liveContentForRender;
+                        // — 为什么这么写 —
+                        // 流式期间 lastMessage.content 仅保存纯正文，思考内容实时同步至 lastMessage.reasoningParts；
+                        // 既确保正文字符统计与展示彻底纯净，又能在中途切走/切回会话时完整保留思考框。
+                        lastMessage.content = pureContentForRender;
+                        if (allReasoningParts.length > 0) {
+                            lastMessage.reasoningParts = allReasoningParts;
+                        }
                         // 乌鸦：修复 - 统一使用 performance.now()，与 startTime 基准一致
                         const currentTime = performance.now();
                         const totalDuration = (currentTime - lastMessage.stats.startTime) / 1000;
@@ -868,23 +893,24 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
             lastMessage.rawContentWithTools = finalFullContent;
             lastMessage.content = pureMainContent;
 
-            // — 为什么这么写 —
-            // 如果 SSE 流结束时拿到了 API 官方权威返回的 completion_tokens，
-            // 优先使用官方精准值替换兜底估算值，并精准重新刷新 TPS 与页脚呈现
-            if (officialUsageTokenCount != null && officialUsageTokenCount > 0) {
-                lastMessage.stats.tokenCount = officialUsageTokenCount;
-                const currentTime = performance.now();
-                const totalDuration = (currentTime - lastMessage.stats.startTime) / 1000;
-                lastMessage.stats.tokensPerSecond = totalDuration > 0 ? lastMessage.stats.tokenCount / totalDuration : 0;
-
-                if (finalBubble) {
-                    addOrUpdateMessageFooter(finalBubble, lastMessage);
-                }
-            }
-
             if (finalReasoningParts.length > 0) {
                 lastMessage.reasoningParts = finalReasoningParts;
             }
+            if (officialReasoningTokenCount !== null) {
+                lastMessage.stats.reasoningTokens = officialReasoningTokenCount;
+            }
+
+            // — 为什么这么写 —
+            // 如果 SSE 流结束时拿到了 API 官方权威返回的 completion_tokens，
+            // 优先使用官方精准值替换兜底估算值；否则按完整输出（含思考）重新兜底计算，确保 TPS 与拆解基数一致。
+            if (officialUsageTokenCount != null && officialUsageTokenCount > 0) {
+                lastMessage.stats.tokenCount = officialUsageTokenCount;
+            } else {
+                lastMessage.stats.tokenCount = countTokens(finalFullContent);
+            }
+            const currentTime = performance.now();
+            const totalDuration = (currentTime - lastMessage.stats.startTime) / 1000;
+            lastMessage.stats.tokensPerSecond = totalDuration > 0 ? lastMessage.stats.tokenCount / totalDuration : 0;
 
             if (finalBubble) {
                 try {
@@ -916,7 +942,11 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
             const finalContentEl = finalBubble.querySelector('.message-content');
 
             if (finalReasoningParts.length > 0) {
-                updateReasoningContainer(finalBubble, finalReasoningParts, false, true);
+                const finalSplit = splitAssistantTokens(lastMessage);
+                updateReasoningContainer(finalBubble, finalReasoningParts, false, true, null, {
+                    reasoningTokens: finalSplit.thinkTokens,
+                    isEstimated: !finalSplit.isThinkOfficial
+                });
             }
 
             const reasoningContainer = finalBubble.querySelector('.reasoning-container');

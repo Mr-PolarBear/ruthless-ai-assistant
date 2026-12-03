@@ -3061,6 +3061,8 @@ body[data-theme="dark"] .summary-mode-tab[aria-disabled="true"] {
     overflow-x: hidden !important;
     width: 100%;
     box-sizing: border-box;
+    padding-bottom: 14px;
+    margin-bottom: 0;
 }
 
 #hide-summary-modal .summary-status-bar,
@@ -3491,18 +3493,20 @@ body[data-theme="dark"] .summary-mode-switch-tip {
     justify-content: space-between;
     align-items: center;
     gap: 8px;
-    margin-top: 8px; /* 紧跟在工作台正下方，杜绝 margin-top: auto 导致的悬空错位截断 */
-    padding-top: 8px;
-    padding-bottom: 2px;
+    /* 固定在 .modal-content 底部，与 .modal-header / .modal-body 左右对齐 */
+    margin-top: 0;
+    padding: 10px 2rem 14px 2rem;
     background: var(--bg-medium);
     position: relative;
     z-index: 2;
     border-top: 1px solid var(--border-color);
+    border-bottom-left-radius: var(--radius-lg);
+    border-bottom-right-radius: var(--radius-lg);
     flex-shrink: 0;
 }
 
 body[data-theme="dark"] .summary-workbench-footer {
-    background: var(--bg-surface, #1e2228);
+    background: var(--bg-medium);
     border-top-color: var(--border-color, #30363d);
 }
 
@@ -4155,6 +4159,12 @@ body[data-theme="dark"] #summary-table-raw-textarea {
         padding: 12px 10px;
         overflow-x: hidden !important;
         box-sizing: border-box;
+    }
+
+    #hide-summary-modal .summary-workbench-footer {
+        padding: 8px 0 0 0;
+        border-bottom-left-radius: 0;
+        border-bottom-right-radius: 0;
     }
 
     /* 顶部主控制栏 (Plan A)：置顶核心开关高光通栏，滑块居下展开 */

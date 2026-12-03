@@ -9,6 +9,8 @@ import { fetchModels } from './services/model-fetcher.js?v=temp';
 import { saveToLocalStorage } from './utils.js?v=temp';
 import { saveConversation } from './db.js?v=temp';
 import { notify } from './ui-updater.js?v=temp';
+import { showPrompt } from './modals/app-dialog.js?v=temp';
+import { refreshModelSummaryTrigger } from './reasoning-effort-manager.js?v=temp';
 
 // 记录上次选中的有效模型，便于用户取消自定义输入时平滑回滚
 let lastValidModel = '';
@@ -29,6 +31,7 @@ export function populateModelSelector(specificApiId = null, specificModel = null
     if (!api) {
         dom.modelSelector.innerHTML = '<option value="">无可用模型</option>';
         dom.modelSelector.disabled = true;
+        refreshModelSummaryTrigger();
         return;
     }
 
@@ -37,6 +40,7 @@ export function populateModelSelector(specificApiId = null, specificModel = null
     if (api.type === 'sse') {
         dom.modelSelector.innerHTML = '<option value="">SSE固定端点(无需选模型)</option>';
         dom.modelSelector.disabled = true;
+        refreshModelSummaryTrigger();
         return;
     }
 
@@ -134,6 +138,9 @@ export function populateModelSelector(specificApiId = null, specificModel = null
             currentConv.apiModels[apiId] = dom.modelSelector.value;
         }
     }
+
+    // 同步更新底部单胶囊上的模型名展示
+    refreshModelSummaryTrigger();
 }
 
 /**
@@ -202,7 +209,13 @@ export async function handleModelSelectorChange() {
 
     // 2. 手动输入新模型
     if (selectedVal === '__CUSTOM_MODEL__') {
-        const inputModel = prompt('请输入模型名称（例如 deepseek-chat 或 gpt-4o）：', lastValidModel || '');
+        const inputModel = await showPrompt({
+            title: '手动输入模型',
+            message: '请输入模型名称（例如 deepseek-chat 或 gpt-4o）：',
+            defaultValue: lastValidModel || '',
+            placeholder: 'deepseek-chat',
+            confirmText: '使用该模型'
+        });
         if (inputModel && inputModel.trim()) {
             const trimmed = inputModel.trim();
             if (api) {

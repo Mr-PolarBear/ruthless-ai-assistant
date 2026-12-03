@@ -8,6 +8,7 @@ import { dom } from './dom.js?v=temp';
 import { getAllConversationIds, getConversation } from './db.js?v=temp';
 import { escapeHtml } from './utils.js?v=temp';
 import { switchToConversation, switchBranchTo } from './main.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 let contentSearchModalEl = null;
 let currentSearchToken = 0; // 防止旧搜索覆盖新搜索
@@ -417,7 +418,7 @@ function selectMasterConversation(convId, masterListEl, detailListEl) {
 async function handleSearchResultItemClick(res) {
     if (res.isOtherBranch) {
         const confirmMsg = `此消息位于 [${res.branchLabel}]，点击将为您自动切换到该分支，是否继续？`;
-        if (!confirm(confirmMsg)) {
+        if (!await showConfirm({ title: '切换分支', message: confirmMsg, confirmText: '切换并跳转', danger: false })) {
             return;
         }
     }

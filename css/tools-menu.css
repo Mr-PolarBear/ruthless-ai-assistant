@@ -9,6 +9,17 @@
     background-color: var(--bg-light);
     color: var(--accent-blue);
     border-color: var(--accent-blue);
+    /* — 为什么这么写 —
+       1. 下拉菜单 .tools-dropdown 挂载在按钮内部，而按钮 :hover 时有 transform: translateY(-1px)
+          上浮效果，transform 会让按钮生成独立层叠上下文，把下拉的 z-index: 1000 "困"在按钮里，
+          导致按钮整颗只能按 DOM 顺序参与排序，被下方 opacity: 0.8 的 .history-view-tab、
+          sticky 的 .history-group-header、z-index: 15 的批量操作栏等后渲染元素压住；
+       2. 这里在打开态给按钮本身补一个 z-index（按钮本就 position: relative，z-index 生效），
+          把整颗按钮连同内部下拉一起抬到侧边栏层叠上下文的顶层（栏内最高仅批量栏的 15），
+          下拉菜单本身无需改动即可稳定浮在最上面；
+       3. 已知瑕疵：关闭菜单时 active 类立即移除，淡出动画的 0.2s 内层级会回落，
+          菜单淡出瞬间可能沉到标签栏后面——因同时在做透明淡出，肉眼基本不可感知，方案取舍如此。 */
+    z-index: 1000;
 }
 
 /* 下拉菜单容器 */

@@ -59,7 +59,7 @@ export function executeExportConfig() {
         if (typeof notify !== 'undefined' && notify.warning) {
             notify.warning('请至少选择一个要导出的配置项！');
         } else {
-            alert('请至少选择一个要导出的配置项！');
+            notify.warning('请至少选择一个要导出的配置项！');
         }
         return;
     }

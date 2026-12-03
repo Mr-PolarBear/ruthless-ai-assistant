@@ -8,6 +8,7 @@ import { saveToLocalStorage } from './utils.js?v=temp';
 import { DEFAULT_TOOLS, RISK_LEVELS } from './mcp-tools-registry.js?v=temp';
 import { DraggableList } from './draggable-list.js?v=temp';
 import { notify } from './ui-updater.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 let mcpToolsDragInstance = null;
 
@@ -179,7 +180,7 @@ function bindMCPToolsListEvents() {
  * 乌鸦：复制MCP工具
  * @param {string} toolId - 要复制的工具ID
  */
-function copyMCPTool(toolId) {
+async function copyMCPTool(toolId) {
     const allTools = getEffectiveTools();
     const toolToCopy = allTools[toolId];
 
@@ -188,7 +189,7 @@ function copyMCPTool(toolId) {
         return;
     }
 
-    if (confirm(`确定要复制工具 "${toolToCopy.name}" 吗？`)) {
+    if (await showConfirm({ title: '复制工具', message: `确定要复制工具 "${toolToCopy.name}" 吗？`, confirmText: '复制', danger: false })) {
         const newTool = JSON.parse(JSON.stringify(toolToCopy));
         newTool.id = `custom_${Date.now()}`;
         newTool.name = `${toolToCopy.name}_copy`;
@@ -467,7 +468,7 @@ function saveMCPTool() {
     const endpoint = endpointInput.value.trim();
     
     if (!name || !description || !endpoint) {
-        alert('请填写完整的工具信息！');
+        notify.warning('请填写完整的工具信息！');
         return;
     }
     
@@ -515,7 +516,7 @@ function saveMCPTool() {
     };
     
     if (DEFAULT_TOOLS[toolData.id]) {
-        alert('内置工具不能被编辑，请创建新的自定义工具。');
+        notify.warning('内置工具不能被编辑，请创建新的自定义工具。');
         return;
     }
     
@@ -532,12 +533,12 @@ function saveMCPTool() {
 /**
  * 乌鸦：编辑工具
  */
-function editMCPTool(toolId) {
+async function editMCPTool(toolId) {
     const tool = getEffectiveTools()[toolId];
     if (!tool) return;
     
     if (DEFAULT_TOOLS[toolId]) {
-        if (confirm('内置工具不能被编辑。\n是否要复制一份该工具来进行修改？')) {
+        if (await showConfirm({ title: '内置工具不可编辑', message: '内置工具不能被编辑。\n是否要复制一份该工具来进行修改？', confirmText: '复制一份', danger: false })) {
             copyMCPTool(toolId);
         }
         return;
@@ -549,13 +550,13 @@ function editMCPTool(toolId) {
 /**
  * 乌鸦：删除工具
  */
-function deleteMCPTool(toolId) {
+async function deleteMCPTool(toolId) {
     if (DEFAULT_TOOLS[toolId]) {
-        alert('内置工具不能被删除！');
+        notify.warning('内置工具不能被删除！');
         return;
     }
     
-    if (!confirm('确定要删除这个工具吗？此操作不可撤销。')) {
+    if (!await showConfirm({ title: '删除工具', message: '确定要删除这个工具吗？此操作不可撤销。', confirmText: '删除', danger: true })) {
         return;
     }
     
@@ -610,7 +611,7 @@ function importMCPTools() {
                 const importData = JSON.parse(event.target.result);
                 
                 if (!importData.mcpTools) {
-                    alert('导入文件格式错误！');
+                    notify.error('导入文件格式错误！');
                     return;
                 }
                 
@@ -646,11 +647,11 @@ function importMCPTools() {
                 
                 document.dispatchEvent(new CustomEvent('mcpToolsUpdated'));
                 
-                alert(`成功导入 ${importCount} 个自定义工具！`);
+                notify.success(`成功导入 ${importCount} 个自定义工具！`);
                 
             } catch (error) {
                 console.error('导入失败:', error);
-                alert('导入文件格式错误或文件损坏！');
+                notify.error('导入文件格式错误或文件损坏！');
             }
         };
         
@@ -713,20 +714,20 @@ function toggleTemplateConfig() {
 function previewTemplate() {
     const htmlTemplateInput = document.getElementById('mcp-tool-html-template');
     if (!htmlTemplateInput) {
-        alert('无法找到HTML模板输入框');
+        notify.error('无法找到HTML模板输入框');
         return;
     }
     
     const htmlTemplate = htmlTemplateInput.value;
     if (!htmlTemplate) {
-        alert('请先输入HTML模板');
+        notify.warning('请先输入HTML模板');
         return;
     }
     
     // 乌鸦：先打开预览窗口，显示加载状态，避免卡死的感觉
     const previewWindow = window.open('', '_blank', 'width=600,height=400');
     if (!previewWindow) {
-        alert('浏览器拦截了弹窗，请允许弹窗权限后重试');
+        notify.error('浏览器拦截了弹窗，请允许弹窗权限后重试');
         return;
     }
     
@@ -862,7 +863,7 @@ function previewWithSimpleReplacement(htmlTemplate, mockData, previewWindow) {
     if (!previewWindow) {
         const newWindow = window.open('', '_blank', 'width=600,height=400');
         if (!newWindow) {
-            alert('浏览器拦截了弹窗，请允许弹窗权限后重试');
+            notify.error('浏览器拦截了弹窗，请允许弹窗权限后重试');
             return;
         }
         previewWindow = newWindow;

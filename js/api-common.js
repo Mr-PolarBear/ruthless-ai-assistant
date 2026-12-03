@@ -6,6 +6,8 @@ import { isFloorHiddenInConfig, isMessageHidden } from './utils.js?v=temp';
 import { formatMemoryForApi } from './summary-manager.js?v=temp';
 import { calculateVirtualDate, formatVirtualTimestamp, DEFAULT_REALTIME_PROMPT } from './services/realtime-mode.js?v=temp';
 import { regexPatterns } from './regex.js?v=temp';
+import { applyReasoningEffortToBody, resolveReasoningProtocol } from './reasoning-effort-manager.js?v=temp';
+import { buildDbContextSystemPrompt } from './db-context-builder.js?v=temp';
 
 /**
  * 处理单条消息的内容，包括文本和附件
@@ -182,32 +184,13 @@ export function assembleSystemMessages(chatHistoryMessages, currentConv, apiEndp
         }
     }
 
-    // 2.5 乌鸦：添加选中的数据库表信息和结构
-    if (currentConv.dbId && currentConv.dbSelections && currentConv.dbSelections[currentConv.dbId]) {
-        const selectedTables = currentConv.dbSelections[currentConv.dbId];
-        if (Array.isArray(selectedTables) && selectedTables.length > 0) {
-            let contextContent = `【当前数据库上下文】\n已选数据表：${selectedTables.join(', ')}\n\n`;
-            
-            // 乌鸦：如果有缓存的表结构信息，也一并添加
-            if (currentConv.dbTableInfos) {
-                const structures = selectedTables
-                    .filter(name => currentConv.dbTableInfos[name])
-                    .map(name => `表名: ${name}\n表结构信息:\n${currentConv.dbTableInfos[name]}`)
-                    .join('\n\n');
-                
-                if (structures) {
-                    contextContent += `【数据表详细结构】\n${structures}\n\n`;
-                }
-            }
-
-            // 乌鸦：添加硬性约束指令，防止 AI 瞎猜
-            contextContent += `指令：请根据上述提供的表结构回答问题或生成 SQL。如果对任何字段的含义不明确，或者发现有任何可能影响 SQL 执行结果准确性的问题（如关联关系不明、数据类型歧义等），你必须先提出疑问，禁止直接生成可能错误的 SQL，请等待用户补充信息。`;
-            
-            finalMessages.push({
-                role: 'system',
-                content: contextContent
-            });
-        }
+    // 2.5 乌鸦：添加选中的数据库表信息、结构与勾选的示例数据（统一由 db-context-builder 构造）
+    const dbContextPrompt = buildDbContextSystemPrompt(currentConv);
+    if (dbContextPrompt) {
+        finalMessages.push({
+            role: 'system',
+            content: dbContextPrompt
+        });
     }
 
     // 2.6 实时模式系统提示词注入（受 includeRealtime 控制，防止记忆总结/思维导图提炼等辅助任务被污染）
@@ -817,9 +800,15 @@ export function buildApiRequest(options = {}) {
             body.max_tokens = endpointParams.max_tokens;
         }
 
-        if (apiEndpoint.model && apiEndpoint.model.includes('reasoner')) {
-            body.reasoning = true;
-        }
+        // — 为什么这么写 —
+        // 按当前会话记忆的思考等级与生效协议（会话快捷切换 > 端点独立配置 > 端点自定义参数 > 默认）注入思考参数；
+        // 默认未选择（''）时不注入多余字段，确保非思考模型与严格校验接口零破坏。
+        applyReasoningEffortToBody(
+            body,
+            currentConv?.reasoningEffort,
+            resolveReasoningProtocol(currentConv, apiEndpoint),
+            selectedModel
+        );
 
         return {
             url: finalUrl,

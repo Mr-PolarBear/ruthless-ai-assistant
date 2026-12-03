@@ -6,11 +6,12 @@
 import { dom, toggleMessageActions } from './dom.js?v=temp';
 import { state } from './state.js?v=temp';
 import { renderHistory } from './sidebar.js?v=temp'; // 乌鸦：导入会话历史渲染函数
-import { calculateConversationStats } from './utils.js?v=temp';
+import { calculateConversationStats, copyTextToClipboard } from './utils.js?v=temp';
 import { renderRegexRulesList } from './ui-populator.js?v=temp';
 import { scrollPillManager } from './services/scroll-pill-manager.js?v=temp';
 import { getNormalizedLastAutoSummaryFloor, calculateAutoSummaryTokenProgress } from './summary-manager.js?v=temp';
 import { isMobileDevice } from './services/viewport-manager.js?v=temp';
+import { showAlert } from './modals/app-dialog.js?v=temp';
 
 /**
  * Toggles the send button's appearance and state (send/stop).
@@ -565,7 +566,12 @@ export function showNotification(message, type = 'info', duration = 3000) {
             iconSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>';
     }
 
-    notification.innerHTML = `<div class="notification-content">${iconSvg}<span>${message}</span></div>`;
+    // — 为什么这么写 —
+    // message 可能来自接口异常、文件名或用户输入，绝不能再拼接进 innerHTML；
+    // 外层结构和 SVG 图标是内部常量可以 innerHTML，正文单独用 textContent 纯文本写入，同时保留换行语义。
+    notification.innerHTML = `<div class="notification-content">${iconSvg}<span></span></div>`;
+    const messageSpan = notification.querySelector('.notification-content span');
+    if (messageSpan) messageSpan.textContent = String(message ?? '');
     document.body.appendChild(notification);
 
     setTimeout(() => {
@@ -595,65 +601,27 @@ export const notify = {
 /**
  * — 为什么这么写 —
  * 当解析提示或错误文本较长（例如引导用户另存为 .docx 的详细提示）时，Toast 提示框 3 秒即消失，用户来不及看清。
- * 此函数生成一个带阴影蒙层的持久 Alert 弹窗 (Modal)，带有醒目的警告图标、格式化的提示内容和【我知道了】及【复制提示说明】按钮，用户看完手动关闭。
- * 
+ * 这里统一委托 app-dialog 的 showAlert 渲染：标题与正文全部按纯文本写入，杜绝把文件名、接口异常等外部内容拼进 innerHTML；
+ * 同时保留【复制提示说明】次要按钮，点击复制时不关闭弹窗，方便大爷复制后继续对照原文操作。
+ *
  * @param {string} title - 弹窗标题
  * @param {string} message - 详细提示信息
  * @param {'error'|'warning'|'info'} [type='error'] - 提示类型，仅影响标题图标颜色语义
+ * @returns {Promise<void>} 用户关闭提示弹窗后 resolve
  */
 export function showErrorDialog(title, message, type = 'error') {
-    const existingModal = document.getElementById('custom-error-dialog-modal');
-    if (existingModal) {
-        existingModal.remove();
-    }
-
-    const modalOverlay = document.createElement('div');
-    modalOverlay.id = 'custom-error-dialog-modal';
-    modalOverlay.className = 'modal-overlay active';
-    modalOverlay.style.cssText = 'z-index: 10050; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.5); backdrop-filter: blur(4px); position: fixed; top: 0; left: 0; right: 0; bottom: 0;';
-
-    const formattedMessage = (message || '').replace(/\n/g, '<br>');
-
-    modalOverlay.innerHTML = `
-        <div class="modal-content" style="max-width: 520px; width: 90%; background: var(--bg-primary, #ffffff); color: var(--text-primary, #333333); border-radius: 12px; padding: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.3); border: 1px solid var(--border-color, #e0e0e0); animation: modalFadeIn 0.2s cubic-bezier(0.4, 0, 0.2, 1);">
-            <div class="modal-header" style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border-color, #eeeeee); padding-bottom: 12px; margin-bottom: 16px;">
-                <h3 style="margin: 0; font-size: 1.15rem; display: flex; align-items: center; gap: 8px; color: ${type === 'warning' ? 'var(--accent-orange, #e6a23c)' : type === 'info' ? 'var(--accent-blue, #0969da)' : 'var(--danger-color, #e53935)'};">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>
-                    ${title || '文件解析提示'}
-                </h3>
-                <button class="dialog-close-btn" style="background: none; border: none; font-size: 1.5rem; cursor: pointer; color: var(--text-secondary, #666); line-height: 1;">&times;</button>
-            </div>
-            <div class="modal-body" style="font-size: 0.95rem; line-height: 1.6; max-height: 60vh; overflow-y: auto; color: var(--text-primary, #444); margin-bottom: 20px;">
-                ${formattedMessage}
-            </div>
-            <div class="modal-actions" style="display: flex; justify-content: flex-end; gap: 10px;">
-                <button class="dialog-copy-btn secondary-button" style="padding: 8px 16px; border-radius: 6px; cursor: pointer; border: 1px solid var(--border-color, #ccc); background: var(--bg-secondary, #f5f5f5); color: var(--text-primary, #333);">复制提示说明</button>
-                <button class="dialog-confirm-btn primary-button" style="padding: 8px 20px; border-radius: 6px; cursor: pointer; border: none; background: var(--accent-color, #1976d2); color: #ffffff; font-weight: 500;">我知道了</button>
-            </div>
-        </div>
-    `;
-
-    document.body.appendChild(modalOverlay);
-
-    const closeModal = () => {
-        modalOverlay.style.opacity = '0';
-        modalOverlay.style.transition = 'opacity 0.2s ease';
-        setTimeout(() => {
-            if (modalOverlay.parentNode) {
-                modalOverlay.parentNode.removeChild(modalOverlay);
-            }
-        }, 200);
-    };
-
-    modalOverlay.querySelector('.dialog-close-btn').onclick = closeModal;
-    modalOverlay.querySelector('.dialog-confirm-btn').onclick = closeModal;
-    modalOverlay.querySelector('.dialog-copy-btn').onclick = () => {
-        navigator.clipboard.writeText(message).then(() => {
-            showNotification('提示内容已复制到剪贴板', 'success', 2000);
-        }).catch(() => {
-            showNotification('复制失败', 'error', 2000);
-        });
-    };
+    return showAlert({
+        title: title || '文件解析提示',
+        message: message || '',
+        type,
+        secondaryAction: {
+            text: '复制提示说明',
+            // 内网 HTTP 部署下 navigator.clipboard 不存在，直接调用会同步抛错；复用 utils 中带 execCommand 降级的复制方法
+            onClick: () => copyTextToClipboard(message || '')
+                .then(() => showNotification('提示内容已复制到剪贴板', 'success', 2000))
+                .catch(() => showNotification('复制失败', 'error', 2000))
+        }
+    });
 }
 
 /**

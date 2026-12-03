@@ -99,6 +99,11 @@ class FloorJumpManager {
         }
         if (!this.panel) return;
 
+        // 互斥关闭沉浸风格选择浮层，防止右侧两个轻量浮层重叠
+        if (window.immersiveModeManager && typeof window.immersiveModeManager.closePanel === 'function') {
+            window.immersiveModeManager.closePanel();
+        }
+
         try {
             // 构建列表内容
             this._buildList();

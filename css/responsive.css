@@ -1,6 +1,23 @@
 /* --- Responsive Design (Mobile & Tablet) --- */
 @media (max-width: 768px) {
 
+    /* 移动端高分屏字体扎实度增强：
+       1. font-weight 显式锁定为 500 (中黑体 Medium)，触发系统层级饱满字重（iOS 苹方中黑 / 安卓思源中黑 / 澎湃 MiSans）；
+       2. 关闭移动端强制削细像素的灰度抗锯齿，恢复文字边缘自然饱满度，根治手机字体过细、发虚问题。
+    */
+    body {
+        font-weight: 500;
+        -webkit-font-smoothing: subpixel-antialiased;
+        -moz-osx-font-smoothing: auto;
+    }
+
+    .message-content,
+    .message-text,
+    #message-input,
+    .user-message-text {
+        font-weight: 500;
+    }
+
     /* --- App Container & Dynamic Viewport Height --- */
     /* — 为什么这么写 —
        1. 根治回流联动：在移动端将 #app 强制脱离 Flex 布局 (display: block !important)，
@@ -661,18 +678,16 @@
         height: 17px;
     }
 
-    /* API 与 模型下拉选择器：在手机端各占自适应比例，文本自动省略 */
-    .api-selector,
-    .model-selector {
-        flex: 1 1 65px !important;
-        max-width: 95px !important;
-        min-width: 55px !important;
+    /* 模型与思考统一胶囊按钮：手机端自适应收缩，模型名自动省略 */
+    .reasoning-effort-selector {
+        flex: 1 1 120px !important;
+        max-width: 185px !important;
+        min-width: 96px !important;
         box-sizing: border-box !important;
         height: 32px !important;
         font-size: 11px !important;
-        padding: 0 4px !important;
+        padding: 0 7px !important;
         border-radius: var(--radius-sm) !important;
-        text-overflow: ellipsis !important;
         overflow: hidden !important;
         white-space: nowrap !important;
         flex-shrink: 1 !important;
@@ -693,6 +708,111 @@
     }
 
     /* --- Modals & Popups (移动端全屏/居中微调) --- */
+    /* — 为什么这么写 —
+       1. 修复手机端爆屏：桌面端 #quick-prompt-menu 与 #mcp-tools-menu 写死了 min-width/max-width: 700px，
+          在手机端直接冲出右侧屏幕；此处强制覆盖为 calc(100vw - 20px) 并固定左右 10px 留白；
+       2. 高度防顶出：限制最大高度为 58dvh，内部列表独立纵向滚动并阻断滚动穿透；
+       3. 浅/深色双主题边框与投影增强，提升弹出层与聊天底层的视觉区隔。
+    */
+    #quick-prompt-menu,
+    .chat-quick-prompts,
+    #mcp-tools-menu,
+    .popup-menu {
+        min-width: 0 !important;
+        width: calc(100vw - 20px) !important;
+        max-width: calc(100vw - 20px) !important;
+        left: 10px !important;
+        right: 10px !important;
+        max-height: min(58vh, 420px) !important;
+        max-height: min(58dvh, 420px) !important;
+        box-sizing: border-box !important;
+        border-radius: 12px !important;
+        box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22) !important;
+        overflow: hidden !important;
+    }
+
+    body[data-theme="dark"] #quick-prompt-menu,
+    body[data-theme="dark"] #mcp-tools-menu {
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.58) !important;
+        border-color: rgba(255, 255, 255, 0.14) !important;
+    }
+
+    /* 快捷提示弹窗移动端紧凑排版：防长标题与预览文本横向撑爆 */
+    #quick-prompt-menu .quick-prompt-menu-header {
+        padding: 8px 10px !important;
+        margin-bottom: 4px !important;
+        flex-shrink: 0;
+    }
+
+    #quick-prompt-menu .quick-prompt-list {
+        overscroll-behavior: contain;
+        padding: 0 4px 6px;
+    }
+
+    #quick-prompt-menu .popup-menu-item {
+        padding: 9px 10px !important;
+        gap: 8px !important;
+        min-width: 0 !important;
+    }
+
+    #quick-prompt-menu .popup-menu-item-title {
+        font-size: 0.86rem !important;
+        max-width: 48%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    #quick-prompt-menu .popup-menu-item-preview {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: 0.8rem !important;
+    }
+
+    /* MCP 工具选择弹窗移动端紧凑排版 */
+    #mcp-tools-menu {
+        padding: 8px !important;
+    }
+
+    #mcp-tools-menu .mcp-menu-header {
+        padding: 2px 4px 8px !important;
+        margin-bottom: 6px !important;
+        flex-shrink: 0;
+    }
+
+    #mcp-tools-menu .mcp-menu-actions {
+        flex-wrap: wrap;
+        gap: 6px !important;
+    }
+
+    #mcp-tools-menu .mcp-manage-btn,
+    #mcp-tools-menu .mcp-clear-btn {
+        padding: 5px 9px !important;
+        font-size: 0.78rem !important;
+    }
+
+    #mcp-tools-menu .mcp-tool-list {
+        overscroll-behavior: contain;
+    }
+
+    #mcp-tools-menu .mcp-tool-item {
+        padding: 8px 8px !important;
+        min-width: 0 !important;
+    }
+
+    #mcp-tools-menu .mcp-tool-info {
+        min-width: 0 !important;
+        overflow: hidden;
+    }
+
+    #mcp-tools-menu .mcp-tool-name {
+        font-size: 0.86rem !important;
+        word-break: break-word;
+    }
+
+    #mcp-tools-menu .mcp-tool-desc {
+        font-size: 0.76rem !important;
+    }
+
     .modal-content {
         width: 95%;
         height: 85vh;

@@ -1,5 +1,13 @@
 // db-table-choose.js
-// Added clear button for search and character limit.
+// Added clear button for search, character limit, and sample data (top 3 rows) preview & injection.
+
+import { notify } from './ui-updater.js?v=temp';
+import {
+    SAMPLE_MAX_ROWS,
+    getTableSampleKey,
+    getCachedTableSample,
+    truncateSampleCell
+} from './db-context-builder.js?v=temp';
 
 // --- Module-level state and constants ---
 let modal = null;
@@ -11,7 +19,11 @@ const pageState = {
     tableName: '' // For search
 };
 let selectedTables = [];
+let sampleSelectedTables = []; // 勾选了“附带3行样例”的表名列表
 let currentPageRecords = []; // 乌鸦：缓存当前页数据，包含表结构
+const sampleLoadingSet = new Set(); // 正在拉取样例的表名，防止重复并发请求
+const sampleErrorMap = new Map(); // 拉取失败的表名 -> 错误提示
+let onSwitchDbCallback = null; // 返回重新选库的回调
 
 // --- Core Functions ---
 
@@ -20,24 +32,278 @@ function getCurrentConversation() {
     return windowState?.conversations?.[windowState.currentConversationId] ?? null;
 }
 
+/**
+ * 解析当前可用的后端表信息接口 URL
+ * — 为什么这么写 —
+ * 1. 表结构分页查询与表数据样例预览共用同一个 POST /getTableInfoWithPage 接口；
+ * 2. 抽取统一解析函数，优先读取全局接口设置，未配置时回退当前会话或选中的 API 端点。
+ * @returns {string} 接口 URL；无法解析时返回空字符串
+ */
+function resolveDbTableApiUrl() {
+    let apiBase = window.state?.appSettings?.dbTableFetchUrl?.trim() || '';
+    if (apiBase) return apiBase;
+
+    const conv = getCurrentConversation();
+    const apiId = conv?.apiEndpointId || window.dom?.apiSelector?.value;
+    const apiObj = (window.state?.apiEndpoints && window.state.apiEndpoints[apiId]) ||
+                   (window.API_PRESETS && window.API_PRESETS[apiId]);
+    if (!apiObj || !apiObj.url) return '';
+
+    const rawUrl = apiObj.url.trim();
+    try {
+        const u = new URL(rawUrl);
+        if (u.pathname && u.pathname !== '/') {
+            const segments = u.pathname.split('/').filter(Boolean);
+            segments.pop();
+            segments.push('getTableInfoWithPage');
+            u.pathname = '/' + segments.join('/');
+        } else {
+            u.pathname = '/getTableInfoWithPage';
+        }
+        return u.toString();
+    } catch (_) {
+        return rawUrl.endsWith('/') ? `${rawUrl}getTableInfoWithPage` : `${rawUrl}/getTableInfoWithPage`;
+    }
+}
+
+/**
+ * 从后端多形态分页响应中提取 records 与成功状态
+ * @param {*} data - 后端 JSON 响应
+ * @returns {{ ok: boolean, records: Array, total: number, current: number, size: number, errorMsg: string }}
+ */
+function parseTableApiResponse(data, fallbackPage, fallbackSize) {
+    let records = null;
+    let total = 0;
+    let current = fallbackPage;
+    let size = fallbackSize;
+
+    if (data) {
+        if (data.data && Array.isArray(data.data.records)) {
+            records = data.data.records;
+            total = data.data.total ?? records.length;
+            current = data.data.current ?? fallbackPage;
+            size = data.data.size ?? fallbackSize;
+        } else if (Array.isArray(data.records)) {
+            records = data.records;
+            total = data.total ?? records.length;
+            current = data.current ?? fallbackPage;
+            size = data.size ?? fallbackSize;
+        } else if (Array.isArray(data.data)) {
+            records = data.data;
+            total = data.total ?? records.length;
+        } else if (Array.isArray(data)) {
+            records = data;
+            total = records.length;
+        }
+    }
+
+    const ok = records !== null && (
+        data.status === 100 ||
+        data.status === 200 ||
+        data.code === 200 ||
+        data.code === 0 ||
+        data.code === '200' ||
+        data.code === '0' ||
+        data.success === true ||
+        (!data.error && !data.msg && !data.message)
+    );
+
+    const errorMsg = (data && (data.msg || data.message || data.error)) || '后端返回数据结构不识别或状态异常';
+    return { ok, records: records || [], total, current, size, errorMsg };
+}
+
+/**
+ * 拉取指定表的示例数据（后端强制锁定第 1 页最多前 3 条，默认 skipCount: true 跳过大表 COUNT）
+ * @param {string} tableName - 精确单表名
+ * @param {{ force?: boolean }} [options]
+ * @returns {Promise<{ rows: Array<Object>, fetchedAt: number }>}
+ */
+async function fetchTableSampleData(tableName, { force = false } = {}) {
+    const conv = getCurrentConversation();
+    const dbId = conv?.dbId || '';
+
+    if (!force && conv && dbId) {
+        const cached = getCachedTableSample(conv, dbId, tableName);
+        if (cached) {
+            sampleErrorMap.delete(tableName);
+            return cached;
+        }
+    }
+
+    const apiBase = resolveDbTableApiUrl();
+    if (!apiBase) {
+        throw new Error('未配置全局数据库接口，且未检测到可用的 API 端点');
+    }
+    if (!pageState.dbConnStr) {
+        throw new Error('未检测到有效的数据库连接，请先选择或配置数据库');
+    }
+
+    sampleLoadingSet.add(tableName);
+    sampleErrorMap.delete(tableName);
+    if (modal) renderSelectedTables();
+
+    try {
+        const requestBody = {
+            database: pageState.dbConnStr,
+            tableName,
+            isSelectTableData: true,
+            pageNum: 1,
+            pageSize: SAMPLE_MAX_ROWS,
+            skipCount: true
+        };
+
+        const resp = await fetch(apiBase, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody)
+        });
+
+        if (!resp.ok) {
+            throw new Error(`HTTP 状态码异常: ${resp.status} (${resp.statusText})`);
+        }
+
+        const data = await resp.json();
+        const parsed = parseTableApiResponse(data, 1, SAMPLE_MAX_ROWS);
+        if (!parsed.ok) {
+            throw new Error(parsed.errorMsg);
+        }
+
+        const entry = {
+            rows: parsed.records.slice(0, SAMPLE_MAX_ROWS),
+            fetchedAt: Date.now()
+        };
+
+        if (conv && dbId) {
+            if (!conv.dbTableSamples) conv.dbTableSamples = {};
+            conv.dbTableSamples[getTableSampleKey(dbId, tableName)] = entry;
+        }
+
+        return entry;
+    } catch (err) {
+        sampleErrorMap.set(tableName, err.message || '拉取失败');
+        throw err;
+    } finally {
+        sampleLoadingSet.delete(tableName);
+        if (modal) renderSelectedTables();
+    }
+}
+
 // --- UI Rendering Functions ---
 
 function renderSelectedTables() {
     const selectedDiv = modal.querySelector('#table-choose-selected');
     const countSpan = modal.querySelector('#selected-table-count');
+    const toggleAllBtn = modal.querySelector('#toggle-all-samples-btn');
     countSpan.textContent = selectedTables.length;
+
+    if (toggleAllBtn) {
+        if (selectedTables.length === 0) {
+            toggleAllBtn.style.display = 'none';
+        } else {
+            toggleAllBtn.style.display = 'inline-flex';
+            const allChecked = selectedTables.every(t => sampleSelectedTables.includes(t));
+            toggleAllBtn.textContent = allChecked ? '取消全部样例' : '全部附带样例';
+            toggleAllBtn.dataset.mode = allChecked ? 'uncheck' : 'check';
+        }
+    }
 
     if (selectedTables.length === 0) {
         selectedDiv.innerHTML = '<div class="empty-placeholder">暂未选择</div>';
         return;
     }
 
-    selectedDiv.innerHTML = selectedTables.map(tableName => `
-        <div class="selected-table-item" data-table-name="${tableName}">
-            <span>${tableName}</span>
-            <button class="remove-btn" title="移除">&times;</button>
-        </div>
-    `).join('');
+    const conv = getCurrentConversation();
+    const dbId = conv?.dbId || '';
+
+    selectedDiv.innerHTML = '';
+    selectedTables.forEach(tableName => {
+        const isSampleChecked = sampleSelectedTables.includes(tableName);
+        const isLoading = sampleLoadingSet.has(tableName);
+        const errMsg = sampleErrorMap.get(tableName) || '';
+        const cached = (conv && dbId) ? getCachedTableSample(conv, dbId, tableName) : null;
+
+        const card = document.createElement('div');
+        card.className = 'selected-table-item';
+        card.dataset.tableName = tableName;
+
+        // 第一行：表名 + 预览/移除操作按钮
+        const topRow = document.createElement('div');
+        topRow.className = 'selected-table-top';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'selected-table-name';
+        nameSpan.textContent = tableName;
+        nameSpan.title = tableName;
+
+        const actionGroup = document.createElement('div');
+        actionGroup.className = 'selected-table-actions';
+
+        const previewBtn = document.createElement('button');
+        previewBtn.type = 'button';
+        previewBtn.className = 'selected-icon-btn preview-sample-btn';
+        previewBtn.title = '查看表结构与样例数据';
+        previewBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>';
+
+        const removeBtn = document.createElement('button');
+        removeBtn.type = 'button';
+        removeBtn.className = 'selected-icon-btn remove-btn';
+        removeBtn.title = '移除该表';
+        removeBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
+
+        actionGroup.append(previewBtn, removeBtn);
+        topRow.append(nameSpan, actionGroup);
+
+        // 第二行：附带3行样例开关 + 状态徽章 + 刷新按钮
+        const bottomRow = document.createElement('div');
+        bottomRow.className = 'selected-table-bottom';
+
+        const toggleLabel = document.createElement('label');
+        toggleLabel.className = 'sample-toggle-label';
+
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.className = 'sample-toggle-cb';
+        cb.checked = isSampleChecked;
+        cb.disabled = isLoading;
+
+        const cbText = document.createElement('span');
+        cbText.textContent = '附带样例(3行)';
+        toggleLabel.append(cb, cbText);
+
+        const rightMeta = document.createElement('div');
+        rightMeta.className = 'sample-meta-group';
+
+        if (isLoading) {
+            const badge = document.createElement('span');
+            badge.className = 'sample-status-badge is-loading';
+            badge.textContent = '拉取中...';
+            rightMeta.appendChild(badge);
+        } else if (errMsg) {
+            const badge = document.createElement('span');
+            badge.className = 'sample-status-badge is-error';
+            badge.textContent = '拉取失败';
+            badge.title = errMsg;
+            rightMeta.appendChild(badge);
+        } else if (isSampleChecked && cached) {
+            const badge = document.createElement('span');
+            badge.className = 'sample-status-badge is-ok';
+            badge.textContent = cached.rows.length > 0 ? `已缓存 ${cached.rows.length} 行` : '空表 (0行)';
+            rightMeta.appendChild(badge);
+        }
+
+        if (isSampleChecked && !isLoading) {
+            const refreshBtn = document.createElement('button');
+            refreshBtn.type = 'button';
+            refreshBtn.className = 'selected-icon-btn refresh-sample-btn';
+            refreshBtn.title = '重新拉取最新3行样例';
+            refreshBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"></path></svg>';
+            rightMeta.appendChild(refreshBtn);
+        }
+
+        bottomRow.append(toggleLabel, rightMeta);
+        card.append(topRow, bottomRow);
+        selectedDiv.appendChild(card);
+    });
 }
 
 function renderTableList(records, total, current, size) {
@@ -120,38 +386,14 @@ async function loadTablePage(page) {
     listContainer.innerHTML = '<div class="empty-placeholder">加载中...</div>';
 
     try {
-        // 1. 优先使用用户在“全局接口设置”中配置的接口地址
-        let apiBase = window.state?.appSettings?.dbTableFetchUrl?.trim() || '';
-
-        // 2. 若未配置全局接口，才回退至当前会话或选中的 API 地址拼接
+        // 1. 解析后端接口地址（优先全局接口，回退会话/选中 API）
+        const apiBase = resolveDbTableApiUrl();
         if (!apiBase) {
-            const conv = getCurrentConversation();
-            const apiId = conv?.apiEndpointId || window.dom?.apiSelector?.value;
-            const apiObj = (window.state?.apiEndpoints && window.state.apiEndpoints[apiId]) ||
-                           (window.API_PRESETS && window.API_PRESETS[apiId]);
-            if (!apiObj || !apiObj.url) {
-                listContainer.innerHTML = '<div class="error-placeholder">未配置全局数据库接口，且未检测到可用的 API 端点</div>';
-                return;
-            }
-
-            const rawUrl = apiObj.url.trim();
-            try {
-                const u = new URL(rawUrl);
-                if (u.pathname && u.pathname !== '/') {
-                    const segments = u.pathname.split('/').filter(Boolean);
-                    segments.pop();
-                    segments.push('getTableInfoWithPage');
-                    u.pathname = '/' + segments.join('/');
-                } else {
-                    u.pathname = '/getTableInfoWithPage';
-                }
-                apiBase = u.toString();
-            } catch (_) {
-                apiBase = rawUrl.endsWith('/') ? `${rawUrl}getTableInfoWithPage` : `${rawUrl}/getTableInfoWithPage`;
-            }
+            listContainer.innerHTML = '<div class="error-placeholder">未配置全局数据库接口，且未检测到可用的 API 端点</div>';
+            return;
         }
 
-        // 3. 校验数据库连接字符串
+        // 2. 校验数据库连接字符串
         if (!pageState.dbConnStr) {
             listContainer.innerHTML = '<div class="error-placeholder">未检测到有效的数据库连接，请先选择或配置数据库</div>';
             return;
@@ -177,42 +419,8 @@ async function loadTablePage(page) {
 
         const data = await resp.json();
 
-        // 4. 兼容常见后端多形态数据结构
-        let records = null;
-        let total = 0;
-        let current = page;
-        let size = pageState.pageSize;
-
-        if (data) {
-            if (data.data && Array.isArray(data.data.records)) {
-                records = data.data.records;
-                total = data.data.total ?? records.length;
-                current = data.data.current ?? page;
-                size = data.data.size ?? pageState.pageSize;
-            } else if (Array.isArray(data.records)) {
-                records = data.records;
-                total = data.total ?? records.length;
-                current = data.current ?? page;
-                size = data.size ?? pageState.pageSize;
-            } else if (Array.isArray(data.data)) {
-                records = data.data;
-                total = data.total ?? records.length;
-            } else if (Array.isArray(data)) {
-                records = data;
-                total = records.length;
-            }
-        }
-
-        const isSuccess = records !== null && (
-            data.status === 100 ||
-            data.status === 200 ||
-            data.code === 200 ||
-            data.code === 0 ||
-            data.code === '200' ||
-            data.code === '0' ||
-            data.success === true ||
-            (!data.error && !data.msg && !data.message)
-        );
+        // 3. 兼容常见后端多形态数据结构
+        const { ok: isSuccess, records, total, current, size } = parseTableApiResponse(data, page, pageState.pageSize);
 
         if (isSuccess) {
             currentPageRecords = records; // 缓存数据
@@ -261,8 +469,43 @@ function injectStyles() {
             box-shadow: var(--shadow-lg);
         }
         
-        .table-choose-header-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-shrink: 0; }
+        .table-choose-header-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-shrink: 0; flex-wrap: wrap; }
         .table-choose-header-row h3, .table-choose-header-row h4 { margin: 0; color: var(--text-primary); }
+        .table-choose-header-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+        .current-db-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            color: var(--accent-blue);
+            background: rgba(59, 130, 246, 0.1);
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            max-width: 460px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        .switch-db-btn {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            padding: 5px 11px;
+            font-size: 12.5px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-light);
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+        .switch-db-btn:hover {
+            border-color: var(--accent-blue);
+            color: var(--accent-blue);
+            background: var(--bg-deep);
+        }
 
         .table-choose-main-content { display:flex; flex:1; gap:16px; overflow:hidden; }
         
@@ -322,7 +565,34 @@ function injectStyles() {
         .col-comment { width: 40%; color: var(--text-secondary); }
         .col-structure { width: 15%; text-align: center; }
 
-        .right-panel { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+        .right-panel { flex: 1.25; min-width: 280px; display:flex; flex-direction:column; overflow:hidden; }
+
+        .selected-panel-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-bottom: 10px;
+            flex-shrink: 0;
+        }
+        .selected-panel-header h4 { margin: 0; font-size: 0.95rem; color: var(--text-primary); }
+
+        .toggle-all-samples-btn {
+            display: none;
+            align-items: center;
+            padding: 3px 9px;
+            font-size: 12px;
+            border-radius: 4px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-light);
+            color: var(--text-primary);
+            cursor: pointer;
+            transition: all 0.15s ease;
+        }
+        .toggle-all-samples-btn:hover {
+            border-color: var(--accent-blue);
+            color: var(--accent-blue);
+        }
         
         #table-choose-selected { 
             overflow-y:auto; 
@@ -335,18 +605,153 @@ function injectStyles() {
         
         .selected-table-item { 
             display: flex; 
-            justify-content: space-between; 
-            align-items: center; 
-            padding: 5px 8px; 
-            border-radius: 4px; 
+            flex-direction: column;
+            gap: 6px;
+            padding: 8px 10px; 
+            border-radius: 6px; 
             background: var(--bg-deep); /* 乌鸦：选中项用深色底 */
-            margin-bottom: 5px; 
+            margin-bottom: 7px; 
             color: var(--text-primary);
             border: 1px solid var(--border-color);
         }
-        
-        .remove-btn { background: none; border: none; color: var(--text-secondary); cursor: pointer; font-size: 16px; padding: 0 5px; }
-        .remove-btn:hover { color: var(--accent-red); }
+        .selected-table-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+        .selected-table-name {
+            font-weight: 600;
+            font-size: 0.88rem;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            min-width: 0;
+            flex: 1;
+        }
+        .selected-table-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .selected-icon-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 24px;
+            height: 24px;
+            border: none;
+            border-radius: 4px;
+            background: transparent;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 0;
+            transition: background-color 0.15s ease, color 0.15s ease;
+        }
+        .selected-icon-btn:hover {
+            background: rgba(128, 128, 128, 0.16);
+            color: var(--accent-blue);
+        }
+        .selected-icon-btn.remove-btn:hover {
+            color: var(--accent-red);
+        }
+        .selected-table-bottom {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+            padding-top: 5px;
+            border-top: 1px dashed var(--border-color);
+            font-size: 12px;
+        }
+        .sample-toggle-label {
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            cursor: pointer;
+            color: var(--text-secondary);
+            user-select: none;
+        }
+        .sample-toggle-label input[type="checkbox"] {
+            margin: 0;
+            accent-color: var(--accent-blue);
+            cursor: pointer;
+        }
+        .sample-meta-group {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .sample-status-badge {
+            font-size: 11px;
+            padding: 1px 6px;
+            border-radius: 999px;
+            border: 1px solid var(--border-color);
+            color: var(--text-secondary);
+            background: rgba(128, 128, 128, 0.1);
+        }
+        .sample-status-badge.is-ok {
+            color: var(--accent-blue);
+            border-color: rgba(59, 130, 246, 0.35);
+            background: rgba(59, 130, 246, 0.1);
+        }
+        .sample-status-badge.is-error {
+            color: var(--accent-red);
+            border-color: rgba(239, 68, 68, 0.35);
+            background: rgba(239, 68, 68, 0.1);
+        }
+        .sample-status-badge.is-loading {
+            color: #f59e0b;
+            border-color: rgba(245, 158, 11, 0.35);
+            background: rgba(245, 158, 11, 0.1);
+        }
+        .sample-preview-toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border-bottom: 1px solid var(--border-color);
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+        .sample-preview-scroll {
+            overflow: auto;
+            max-height: calc(100% - 45px);
+        }
+        .sample-data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12.5px;
+        }
+        .sample-data-table th,
+        .sample-data-table td {
+            padding: 7px 10px;
+            border-bottom: 1px solid var(--border-color);
+            border-right: 1px solid var(--border-color);
+            text-align: left;
+            max-width: 260px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            color: var(--text-primary);
+        }
+        .sample-data-table th {
+            position: sticky;
+            top: 0;
+            background: var(--bg-deep);
+            font-weight: 600;
+            z-index: 1;
+        }
+        .sample-data-table td:last-child,
+        .sample-data-table th:last-child {
+            border-right: none;
+        }
+        .sample-data-table tbody tr:hover td {
+            background: rgba(128, 128, 128, 0.08);
+        }
         
         .table-choose-footer { display:flex; justify-content:space-between; align-items:center; margin-top:12px; flex-shrink:0; color: var(--text-primary); }
         
@@ -406,8 +811,14 @@ function createModal() {
     modalElement.innerHTML = `
         <div class="modal-body table-choose-modal-body">
             <div class="table-choose-header-row">
-                <h3>选择数据库表</h3>
-                <h4>已选择 (<span id="selected-table-count">0</span>)</h4>
+                <div class="table-choose-header-left">
+                    <h3>选择数据库表</h3>
+                    <span id="table-choose-current-db" class="current-db-badge" style="display: none;"></span>
+                </div>
+                <button type="button" id="table-choose-switch-db-btn" class="switch-db-btn" title="返回重新选择数据库">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                    切换数据库
+                </button>
             </div>
 
             <div class="table-choose-main-content">
@@ -438,6 +849,10 @@ function createModal() {
                 </div>
                 <!-- Right Panel -->
                 <div class="right-panel">
+                    <div class="selected-panel-header">
+                        <h4>已选择 (<span id="selected-table-count">0</span>)</h4>
+                        <button type="button" id="toggle-all-samples-btn" class="toggle-all-samples-btn">全部附带样例</button>
+                    </div>
                     <div id="table-choose-selected"></div>
                 </div>
             </div>
@@ -503,14 +918,26 @@ function createModal() {
         }
     };
 
+    modal.querySelector('#table-choose-switch-db-btn').onclick = () => {
+        modal.style.display = 'none';
+        if (typeof onSwitchDbCallback === 'function') {
+            onSwitchDbCallback();
+        }
+    };
+
     modal.querySelector('#table-choose-confirm').onclick = async () => {
         const conv = getCurrentConversation();
         if (conv && conv.dbId) {
             if (!conv.dbSelections) {
                 conv.dbSelections = {};
             }
+            if (!conv.dbSampleSelections) {
+                conv.dbSampleSelections = {};
+            }
             conv.dbSelections[conv.dbId] = [...selectedTables];
-            console.log(`已选数据表已保存到当前会话 ${conv.id} 的数据库 ${conv.dbId} 下:`, conv.dbSelections[conv.dbId]);
+            // 仅保留仍在已选表中的样例勾选，避免残留僵尸项
+            conv.dbSampleSelections[conv.dbId] = sampleSelectedTables.filter(t => selectedTables.includes(t));
+            console.log(`已选数据表已保存到当前会话 ${conv.id} 的数据库 ${conv.dbId} 下:`, conv.dbSelections[conv.dbId], '附带样例:', conv.dbSampleSelections[conv.dbId]);
 
             // 关键修复：立即保存状态
             if (window.saveToLocalStorage) {
@@ -523,15 +950,93 @@ function createModal() {
         }
     };
 
-    modal.querySelector('#table-choose-selected').addEventListener('click', (e) => {
-        if (e.target.classList.contains('remove-btn')) {
-            const item = e.target.closest('.selected-table-item');
-            const tableName = item.dataset.tableName;
+    // 一键全部附带/取消样例数据
+    modal.querySelector('#toggle-all-samples-btn').addEventListener('click', async (e) => {
+        const mode = e.currentTarget.dataset.mode;
+        if (mode === 'uncheck') {
+            sampleSelectedTables = [];
+            renderSelectedTables();
+            return;
+        }
+        const targets = selectedTables.filter(t => !sampleSelectedTables.includes(t));
+        for (const tableName of targets) {
+            if (!sampleSelectedTables.includes(tableName)) {
+                sampleSelectedTables.push(tableName);
+            }
+            try {
+                await fetchTableSampleData(tableName);
+            } catch (err) {
+                const idx = sampleSelectedTables.indexOf(tableName);
+                if (idx > -1) sampleSelectedTables.splice(idx, 1);
+                notify.error(`表 ${tableName} 样例拉取失败: ${err.message}`);
+            }
+        }
+        renderSelectedTables();
+    });
+
+    // 右栏已选表点击事件（移除 / 预览样例 / 刷新样例）
+    modal.querySelector('#table-choose-selected').addEventListener('click', async (e) => {
+        const item = e.target.closest('.selected-table-item');
+        if (!item) return;
+        const tableName = item.dataset.tableName;
+
+        if (e.target.closest('.remove-btn')) {
             const index = selectedTables.indexOf(tableName);
             if (index > -1) selectedTables.splice(index, 1);
+            const sIdx = sampleSelectedTables.indexOf(tableName);
+            if (sIdx > -1) sampleSelectedTables.splice(sIdx, 1);
             renderSelectedTables();
             const checkbox = modal.querySelector(`#table-list-container input[data-table-name="${tableName}"]`);
             if (checkbox) checkbox.checked = false;
+            return;
+        }
+
+        if (e.target.closest('.preview-sample-btn')) {
+            const conv = getCurrentConversation();
+            const matchedRecord = currentPageRecords.find(r => r && r.tableName === tableName);
+            const info = matchedRecord?.tableInfo || conv?.dbTableInfos?.[tableName] || '暂无结构信息';
+            showStructureDetail(tableName, info, { initialTab: 'sample' });
+            return;
+        }
+
+        if (e.target.closest('.refresh-sample-btn')) {
+            try {
+                const entry = await fetchTableSampleData(tableName, { force: true });
+                notify.success(`已刷新 ${tableName} 样例数据（${entry.rows.length} 行）`);
+            } catch (err) {
+                notify.error(`刷新 ${tableName} 样例失败: ${err.message}`);
+            }
+        }
+    });
+
+    // 右栏「附带样例(3行)」复选框切换（方案1：勾选时立刻拉取并缓存）
+    modal.querySelector('#table-choose-selected').addEventListener('change', async (e) => {
+        if (!e.target.classList.contains('sample-toggle-cb')) return;
+        const item = e.target.closest('.selected-table-item');
+        if (!item) return;
+        const tableName = item.dataset.tableName;
+
+        if (e.target.checked) {
+            if (!sampleSelectedTables.includes(tableName)) {
+                sampleSelectedTables.push(tableName);
+            }
+            try {
+                const entry = await fetchTableSampleData(tableName);
+                if (entry.rows.length === 0) {
+                    notify.info(`表 ${tableName} 当前暂无数据（0 行）`);
+                }
+            } catch (err) {
+                // 拉取失败自动回退勾选，避免发送时无数据误导
+                const idx = sampleSelectedTables.indexOf(tableName);
+                if (idx > -1) sampleSelectedTables.splice(idx, 1);
+                notify.error(`拉取 ${tableName} 样例数据失败: ${err.message}`);
+                renderSelectedTables();
+            }
+        } else {
+            const idx = sampleSelectedTables.indexOf(tableName);
+            if (idx > -1) sampleSelectedTables.splice(idx, 1);
+            sampleErrorMap.delete(tableName);
+            renderSelectedTables();
         }
     });
 
@@ -553,6 +1058,8 @@ function createModal() {
             } else {
                 const index = selectedTables.indexOf(tableName);
                 if (index > -1) selectedTables.splice(index, 1);
+                const sIdx = sampleSelectedTables.indexOf(tableName);
+                if (sIdx > -1) sampleSelectedTables.splice(sIdx, 1);
             }
             renderSelectedTables();
         }
@@ -597,10 +1104,45 @@ function initModalState() {
         selectedTables = [];
     }
 
+    if (dbId && conv.dbSampleSelections && Array.isArray(conv.dbSampleSelections[dbId])) {
+        sampleSelectedTables = conv.dbSampleSelections[dbId].filter(t => selectedTables.includes(t));
+    } else {
+        sampleSelectedTables = [];
+    }
+    sampleLoadingSet.clear();
+    sampleErrorMap.clear();
+
     pageState.dbConnStr = '';
+    const currentDbBadge = modal.querySelector('#table-choose-current-db');
     if (conv && conv.dbId && window.state.dbConnections?.[conv.dbId]) {
         const db = window.state.dbConnections[conv.dbId];
-        pageState.dbConnStr = `type=${db.type}~host=${db.host}~port=${db.port}~database=${db.database}~username=${db.username}~password=${db.password}`;
+        // 高斯数据库透传 schema，未填写时默认兜底 public；其他数据库保持原格式不变
+        const schemaPart = db.type === 'gaussdb'
+            ? `~schema=${(db.schema || '').trim() || 'public'}`
+            : '';
+        pageState.dbConnStr = `type=${db.type}~host=${db.host}~port=${db.port}~database=${db.database}~username=${db.username}~password=${db.password}${schemaPart}`;
+
+        if (currentDbBadge) {
+            const schemaLabel = db.type === 'gaussdb' ? `/${(db.schema || '').trim() || 'public'}` : '';
+            const dbLabel = `${db.name || '未命名连接'} · ${db.type || 'mysql'}@${db.host || ''}${db.port ? ':' + db.port : ''}${db.database ? '/' + db.database : ''}${schemaLabel}`;
+            currentDbBadge.innerHTML = '';
+            const iconWrap = document.createElement('span');
+            iconWrap.style.cssText = 'display:inline-flex;align-items:center;flex-shrink:0;';
+            iconWrap.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5" rx="9" ry="3"></ellipse><path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"></path><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"></path></svg>';
+            const textSpan = document.createElement('span');
+            textSpan.style.cssText = 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+            textSpan.textContent = dbLabel;
+            currentDbBadge.append(iconWrap, textSpan);
+            currentDbBadge.title = dbLabel;
+            currentDbBadge.style.display = 'inline-flex';
+        }
+    } else if (currentDbBadge) {
+        currentDbBadge.style.display = 'none';
+    }
+
+    const switchDbBtn = modal.querySelector('#table-choose-switch-db-btn');
+    if (switchDbBtn) {
+        switchDbBtn.style.display = typeof onSwitchDbCallback === 'function' ? 'inline-flex' : 'none';
     }
 
     const searchInput = modal.querySelector('#table-search-input');
@@ -611,7 +1153,10 @@ function initModalState() {
     modal.querySelector('#clear-search-btn').style.display = 'none';
 }
 
-export function showTableChooseModal() {
+export function showTableChooseModal(options = {}) {
+    if (options && typeof options.onSwitchDb === 'function') {
+        onSwitchDbCallback = options.onSwitchDb;
+    }
     createModal();
     initModalState();
 
@@ -785,7 +1330,55 @@ function injectStructStyles() {
     document.head.appendChild(style);
 }
 
-function showStructureDetail(tableName, content) {
+/**
+ * 渲染示例数据表格 HTML（最多前 3 条，无翻页器）
+ * @param {Array<Object>} rows
+ * @returns {string}
+ */
+function buildSampleTableHtml(rows) {
+    if (!Array.isArray(rows) || rows.length === 0) {
+        return '<div class="empty-placeholder" style="padding: 28px 12px;">当前表暂无数据（0 行）</div>';
+    }
+
+    const colSet = new Set();
+    rows.forEach(row => {
+        if (row && typeof row === 'object' && !Array.isArray(row)) {
+            Object.keys(row).forEach(k => colSet.add(k));
+        }
+    });
+    const columns = Array.from(colSet);
+    if (columns.length === 0) {
+        return `<pre style="padding:14px;margin:0;white-space:pre-wrap;">${escapeHtml(JSON.stringify(rows, null, 2))}</pre>`;
+    }
+
+    const headerCells = columns.map(col => `<th>${escapeHtml(col)}</th>`).join('');
+    const bodyRows = rows.map(row => {
+        const tds = columns.map(col => {
+            const rawVal = row ? row[col] : null;
+            if (rawVal === null || rawVal === undefined) {
+                return '<td><span style="color:var(--text-tertiary);font-style:italic;">NULL</span></td>';
+            }
+            const fullText = typeof rawVal === 'string' ? rawVal : JSON.stringify(rawVal);
+            const displayVal = truncateSampleCell(rawVal);
+            const displayText = typeof displayVal === 'string' ? displayVal : JSON.stringify(displayVal);
+            return `<td title="${escapeHtml(fullText)}">${escapeHtml(displayText)}</td>`;
+        }).join('');
+        return `<tr>${tds}</tr>`;
+    }).join('');
+
+    return `
+        <div class="sample-preview-scroll">
+            <table class="sample-data-table">
+                <thead><tr>${headerCells}</tr></thead>
+                <tbody>${bodyRows}</tbody>
+            </table>
+        </div>
+    `;
+}
+
+function showStructureDetail(tableName, content, options = {}) {
+    const initialTab = options.initialTab || 'fields';
+
     // 移除旧的（如果存在）
     const old = document.getElementById('table-structure-modal');
     if (old) old.remove();
@@ -829,6 +1422,7 @@ function showStructureDetail(tableName, content) {
 
     // 乌鸦：对建表语句做 HTML 转义（防 XSS）
     const escaped = escapeHtml(content);
+    const escapedTableName = escapeHtml(tableName);
 
     const div = document.createElement('div');
     div.id = 'table-structure-modal';
@@ -841,26 +1435,32 @@ function showStructureDetail(tableName, content) {
         <div style="
             background: var(--bg-medium); 
             color: var(--text-primary);
-            width: 860px; max-width: 90vw; height: 80vh; 
+            width: 880px; max-width: 92vw; height: 80vh; 
             border-radius: 8px; display: flex; flex-direction: column;
             box-shadow: 0 4px 12px rgba(0,0,0,0.2);
         ">
             <div style="padding: 15px 15px 0; display: flex; justify-content: space-between; align-items: center;">
-                <h3 style="margin:0;">表结构: ${tableName}</h3>
+                <h3 style="margin:0;">表详情: ${escapedTableName}</h3>
                 <button id="close-struct-btn" style="background:none; border:none; color:var(--text-primary); cursor:pointer; font-size:20px;">&times;</button>
             </div>
-            <!-- 乌鸦：页签栏 -->
+            <!-- 页签栏：字段信息 / 建表语句 / 数据样例(前3条) -->
             <div class="struct-tab-bar" style="margin-top: 10px;">
-                <button class="struct-tab-btn active" data-tab="fields">字段信息</button>
+                <button class="struct-tab-btn" data-tab="fields">字段信息</button>
                 <button class="struct-tab-btn" data-tab="ddl">建表语句</button>
+                <button class="struct-tab-btn" data-tab="sample">数据样例 (最多前3条)</button>
             </div>
-            <!-- 乌鸦：字段信息页签（默认展示） -->
-            <div class="struct-tab-content active" data-tab-content="fields" style="padding: 0;">
+            <div class="struct-tab-content" data-tab-content="fields" style="padding: 0;">
                 ${tableHtml}
             </div>
-            <!-- 乌鸦：建表语句页签（带语法高亮） -->
             <div class="struct-tab-content" data-tab-content="ddl" style="padding: 15px;">
                 <pre style="margin:0; border-radius: 6px;"><code class="language-sql" style="white-space: pre-wrap; font-family: monospace;">${escaped}</code></pre>
+            </div>
+            <div class="struct-tab-content" data-tab-content="sample" style="padding: 0;">
+                <div class="sample-preview-toolbar">
+                    <span id="sample-preview-status">数据样例（最多前 3 条，超长字段自动截断至 200 字）</span>
+                    <button type="button" id="sample-preview-refresh-btn" class="pagination-btn" style="padding: 3px 10px; font-size: 12px;">刷新样例</button>
+                </div>
+                <div id="sample-preview-body" style="flex:1; min-height:0;"></div>
             </div>
             <div style="padding: 10px 15px; border-top: 1px solid var(--border-color); text-align: right; flex-shrink: 0;">
                 <button id="close-struct-btn-2" style="padding: 6px 16px; background: var(--accent-blue); color: white; border: none; border-radius: 4px; cursor: pointer;">关闭</button>
@@ -875,18 +1475,47 @@ function showStructureDetail(tableName, content) {
         hljs.highlightElement(codeBlock);
     }
 
-    // 乌鸦：页签切换逻辑
+    const sampleBody = div.querySelector('#sample-preview-body');
+    const sampleStatus = div.querySelector('#sample-preview-status');
+    const sampleRefreshBtn = div.querySelector('#sample-preview-refresh-btn');
+    let sampleLoadedOnce = false;
+
+    const loadSamplePreview = async (force = false) => {
+        sampleLoadedOnce = true;
+        sampleBody.innerHTML = '<div class="empty-placeholder" style="padding: 28px 12px;">正在拉取数据样例...</div>';
+        sampleRefreshBtn.disabled = true;
+        try {
+            const entry = await fetchTableSampleData(tableName, { force });
+            sampleStatus.textContent = `数据样例（共展示 ${entry.rows.length} 条，后端锁定最多前 3 条；发送时超长字段截断至 200 字）`;
+            sampleBody.innerHTML = buildSampleTableHtml(entry.rows);
+        } catch (err) {
+            sampleStatus.textContent = '数据样例拉取失败';
+            sampleBody.innerHTML = `<div class="error-placeholder" style="padding: 28px 12px;">拉取失败：${escapeHtml(err.message)}</div>`;
+        } finally {
+            sampleRefreshBtn.disabled = false;
+        }
+    };
+
+    sampleRefreshBtn.onclick = () => loadSamplePreview(true);
+
+    const activateTab = (tabName) => {
+        div.querySelectorAll('.struct-tab-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.tab === tabName);
+        });
+        div.querySelectorAll('.struct-tab-content').forEach(c => {
+            c.classList.toggle('active', c.dataset.tabContent === tabName);
+        });
+        if (tabName === 'sample' && !sampleLoadedOnce) {
+            loadSamplePreview(false);
+        }
+    };
+
+    // 页签切换逻辑
     div.querySelectorAll('.struct-tab-btn').forEach(btn => {
-        btn.onclick = () => {
-            const tabName = btn.dataset.tab;
-            // 切换按钮激活状态
-            div.querySelectorAll('.struct-tab-btn').forEach(b => b.classList.remove('active'));
-            btn.classList.add('active');
-            // 切换内容区显示
-            div.querySelectorAll('.struct-tab-content').forEach(c => c.classList.remove('active'));
-            div.querySelector(`[data-tab-content="${tabName}"]`).classList.add('active');
-        };
+        btn.onclick = () => activateTab(btn.dataset.tab);
     });
+
+    activateTab(initialTab);
 
     const close = () => div.remove();
     div.querySelector('#close-struct-btn').onclick = close;

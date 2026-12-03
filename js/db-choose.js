@@ -12,14 +12,14 @@ export function showDbChooseModal(currentDbId, onChoose) {
         modal.id = 'db-choose-modal';
         modal.className = 'modal';
         modal.innerHTML = `
-            <div class="modal-body" style="min-width:320px;max-width:90vw;">
-                <h3 style="margin-bottom:10px;">选择数据库</h3>
+            <div class="modal-body">
+                <h3>选择数据库</h3>
                 <div id="db-choose-list"></div>
-                <div style="display:flex;justify-content:space-between;margin-top:16px;gap:8px;">
-                    <button id="db-choose-clear" style="color:#e53935;">清空</button>
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;">
+                    <button id="db-choose-clear" type="button" style="color:#e53935;">清空</button>
                     <div style="flex:1;text-align:right;">
-                        <button id="db-choose-cancel">取消</button>
-                        <button id="db-choose-confirm" disabled>确定</button>
+                        <button id="db-choose-cancel" type="button">取消</button>
+                        <button id="db-choose-confirm" type="button" disabled>确定</button>
                     </div>
                 </div>
             </div>
@@ -27,17 +27,31 @@ export function showDbChooseModal(currentDbId, onChoose) {
         document.body.appendChild(modal);
     }
     const list = modal.querySelector('#db-choose-list');
+    const confirmBtn = modal.querySelector('#db-choose-confirm');
     list.innerHTML = '';
-    let selectedId = currentDbId || null;
-    Object.values(state.dbConnections).forEach(conn => {
+    // 若当前会话已绑定有效数据库，刚打开弹窗即允许直接点“确定”，无需来回切换触发 change
+    let selectedId = (currentDbId && state.dbConnections && state.dbConnections[currentDbId]) ? currentDbId : null;
+    confirmBtn.disabled = !selectedId;
+
+    Object.values(state.dbConnections || {}).forEach(conn => {
         const item = document.createElement('div');
         item.className = 'db-choose-item';
-        item.innerHTML = `
-            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
-                <input type="radio" name="db-choose-radio" value="${conn.id}" ${conn.id===currentDbId?'checked':''}>
-                <span>${conn.name} (${conn.type}@${conn.host}${conn.port?(':'+conn.port):''})</span>
-            </label>
-        `;
+
+        const label = document.createElement('label');
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = 'db-choose-radio';
+        radio.value = conn.id;
+        radio.checked = conn.id === currentDbId;
+
+        const textSpan = document.createElement('span');
+        const schemaSuffix = conn.type === 'gaussdb' ? `/${(conn.schema || '').trim() || 'public'}` : '';
+        const fullText = `${conn.name} (${conn.type}@${conn.host}${conn.port ? ':' + conn.port : ''}${schemaSuffix})`;
+        textSpan.textContent = fullText;
+        textSpan.title = fullText;
+
+        label.append(radio, textSpan);
+        item.appendChild(label);
         list.appendChild(item);
     });
     list.querySelectorAll('input[type=radio]').forEach(radio => {

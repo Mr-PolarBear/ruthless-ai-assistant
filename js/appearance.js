@@ -1,3 +1,4 @@
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 /**
  * @file appearance.js
@@ -63,8 +64,8 @@ function loadAndApplyAppearanceSettings() {
 /**
  * 恢复默认设置
  */
-function resetToDefault() {
-    if (!confirm('确定要恢复所有外观设置为默认值吗？')) return;
+async function resetToDefault() {
+    if (!await showConfirm({ title: '恢复默认外观', message: '确定要恢复所有外观设置为默认值吗？', confirmText: '恢复默认', danger: true })) return;
 
     // 使用默认设置覆盖本地存储
     localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(DEFAULT_APPEARANCE_SETTINGS));

@@ -9,6 +9,7 @@ import { saveToLocalStorage } from './utils.js?v=temp';
 import { renderPersonaModal } from './ui-populator.js?v=temp';
 import { populatePersonaSelector } from './renderer.js?v=temp';
 import { notify } from './ui-updater.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 let isBatchMode = false;
 const selectedPersonaIds = new Set();
@@ -212,7 +213,12 @@ export async function handlePersonaBatchDelete() {
     const count = selectedPersonaIds.size;
     if (count === 0) return;
 
-    if (!confirm(`确定要删除选中的 ${count} 个角色吗？此操作不可撤销。`)) {
+    if (!(await showConfirm({
+        title: '批量删除角色',
+        message: `确定要删除选中的 ${count} 个角色吗？此操作不可撤销。`,
+        confirmText: '删除',
+        danger: true
+    }))) {
         return;
     }
 

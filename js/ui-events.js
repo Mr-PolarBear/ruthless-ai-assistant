@@ -17,27 +17,44 @@ import { draftManager } from './services/draft-manager.js?v=temp';
 import { scrollPillManager } from './services/scroll-pill-manager.js?v=temp';
 import { openLoadAllConfirmModal } from './modals/load-all-confirm-modal.js?v=temp';
 import { isMobileDevice } from './services/viewport-manager.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 function positionPopupNearButton(button, popup) {
     if (!button || !popup) return;
 
     const rect = button.getBoundingClientRect();
-    const popupWidth = popup.offsetWidth || 700;
-    const popupHeight = popup.offsetHeight || 480;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const isNarrow = viewportWidth <= 768;
+    const margin = 10;
     const gap = 8;
 
+    // 窄屏/手机端：固定左右 10px 留白，并根据按钮上方剩余空间动态限高防顶出视口
+    if (isNarrow) {
+        const bottom = Math.max(margin, viewportHeight - rect.top + gap);
+        const availableHeight = Math.max(180, viewportHeight - bottom - margin);
+        popup.style.left = `${margin}px`;
+        popup.style.bottom = `${bottom}px`;
+        popup.style.maxHeight = `${Math.min(420, availableHeight)}px`;
+        return;
+    }
+
+    popup.style.maxHeight = '';
+    const popupWidth = Math.min(popup.offsetWidth || 700, viewportWidth - margin * 2);
+    const popupHeight = popup.offsetHeight || 480;
+
     let left = rect.left;
-    let bottom = window.innerHeight - rect.top + gap;
+    let bottom = viewportHeight - rect.top + gap;
 
-    if (left + popupWidth > window.innerWidth - 10) {
-        left = window.innerWidth - popupWidth - 10;
+    if (left + popupWidth > viewportWidth - margin) {
+        left = viewportWidth - popupWidth - margin;
     }
-    if (left < 10) {
-        left = 10;
+    if (left < margin) {
+        left = margin;
     }
 
-    if (bottom + popupHeight > window.innerHeight - 10) {
-        bottom = window.innerHeight - popupHeight - 10;
+    if (bottom + popupHeight > viewportHeight - margin) {
+        bottom = Math.max(margin, viewportHeight - popupHeight - margin);
     }
 
     popup.style.left = `${left}px`;
@@ -310,7 +327,7 @@ export function setupUIEvents() {
         if (isTargetSelector && Object.keys(state.generatingMessages).length > 0) {
             e.preventDefault();
             e.stopPropagation();
-            alert('请等待所有会话请求结束后再修改');
+            notify.warning('请等待所有会话请求结束后再修改');
         }
     }, true);
 
@@ -424,11 +441,11 @@ function setupThemeAndAppearanceEvents() {
     // 乌鸦：XSS防护开关事件处理
     if (dom.disableXssProtectionCheckbox) {
         dom.disableXssProtectionCheckbox.checked = state.appSettings.disableXssProtection || false;
-        dom.disableXssProtectionCheckbox.onchange = function () {
+        dom.disableXssProtectionCheckbox.onchange = async function () {
             const checkbox = dom.disableXssProtectionCheckbox;
             const originalState = state.appSettings.disableXssProtection;
 
-            if (confirm('警告：更改此设置将立即重绘所有消息，并可能带来安全风险。确定吗？')) {
+            if (await showConfirm({ title: '更改安全设置', message: '警告：更改此设置将立即重绘所有消息，并可能带来安全风险。确定吗？', confirmText: '确定更改', danger: true })) {
                 // 用户点击“确定”，应用新设置
                 state.appSettings.disableXssProtection = checkbox.checked;
                 saveAppSettings();

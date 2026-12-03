@@ -14,6 +14,7 @@ export function initDom() {
     dom.sidebarToggleBtn = document.getElementById('sidebar-toggle-btn');
     dom.apiSelector = document.getElementById('api-selector');
     dom.modelSelector = document.getElementById('model-selector');
+    dom.reasoningEffortSelector = document.getElementById('reasoning-effort-selector');
     dom.historyList = document.getElementById('history-list');
     dom.historyGroupedList = document.getElementById('history-grouped-list'); // 乌鸦：时间分组列表
     dom.historyTrashList = document.getElementById('history-trash-list'); // 回收站列表
@@ -37,8 +38,9 @@ export function initDom() {
     // Scroll Buttons
     dom.scrollToTopBtn = document.getElementById('scroll-to-top-btn');
     dom.scrollToBottomBtn = document.getElementById('scroll-to-bottom-btn');
-    // 乌鸦：楼层快速跳转
+    // 乌鸦：楼层快速跳转与沉浸风格浮层
     dom.immersiveModeBtn = document.getElementById('immersive-mode-btn');
+    dom.immersiveStylePanel = document.getElementById('immersive-style-panel');
     dom.jumpToFloorBtn = document.getElementById('jump-to-floor-btn');
     dom.floorJumpPanel = document.getElementById('floor-jump-panel');
 
@@ -83,6 +85,8 @@ export function initDom() {
     dom.dbHostInput = document.getElementById('db-host-input');
     dom.dbPortInput = document.getElementById('db-port-input');
     dom.dbDatabaseInput = document.getElementById('db-database-input');
+    dom.dbSchemaField = document.getElementById('db-schema-field');
+    dom.dbSchemaInput = document.getElementById('db-schema-input');
     dom.dbUsernameInput = document.getElementById('db-username-input');
     dom.dbPasswordInput = document.getElementById('db-password-input');
     dom.dbTogglePasswordBtn = document.getElementById('db-toggle-password-btn');
@@ -144,6 +148,7 @@ export function initDom() {
     dom.apiEditParamMinP = document.getElementById('api-edit-param-min-p');
     dom.apiEditParamMinPValue = document.getElementById('api-edit-min-p-value');
     dom.apiEditParamMaxTokens = document.getElementById('api-edit-param-max-tokens');
+    dom.apiEditParamReasoningProtocol = document.getElementById('api-edit-param-reasoning-protocol');
     dom.apiEditParamStream = document.getElementById('api-edit-stream-mode-toggle');
 
     // Model List Modal

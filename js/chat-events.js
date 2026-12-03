@@ -25,6 +25,7 @@ import { codePreviewManager } from './code-preview-manager.js?v=temp';
 import { eventBus, EVENTS } from './services/event-bus.js?v=temp';
 import { toggleConvSelection } from './batch-delete.js?v=temp';
 import { openConvActionsSheet } from './modals/conv-actions-sheet.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 import { draftManager } from './services/draft-manager.js?v=temp';
 import { initQuoteManager } from './services/quote-manager.js?v=temp';
 import { scrollManager } from './scroll-manager.js?v=temp';
@@ -274,7 +275,7 @@ function handleChatMessageActions(e) {
         }
         const branchFromIndex = message.role === 'user' ? index : index - 1;
         if (branchFromIndex >= 0) {
-            handleSendMessage({ isBranching: true, branchFromIndex, skipBranchSummaryConfirm: true });
+            handleSendMessage({ isBranching: true, branchFromIndex });
         }
     } else if (button.classList.contains('relay-delete-msg-btn') || button.closest('.relay-delete-msg-btn')) {
         e.stopPropagation();
@@ -319,14 +320,14 @@ function handleChatMessageActions(e) {
                 branchFromIndex,
                 checkResult,
                 onProceed: () => {
-                    handleSendMessage({ isBranching: true, branchFromIndex, skipBranchSummaryConfirm: true });
+                    handleSendMessage({ isBranching: true, branchFromIndex });
                 }
             });
             return;
         }
 
         // 无因果冲突，直接开启重发
-        handleSendMessage({ isBranching: true, branchFromIndex, skipBranchSummaryConfirm: true });
+        handleSendMessage({ isBranching: true, branchFromIndex });
     } else if (button.classList.contains('edit-btn')) {
         enterEditMode(messageBubble, message);
     } else if (button.classList.contains('save-edit-btn')) {
@@ -507,9 +508,10 @@ function handleHistoryListActions(e) {
         if (!convId) return;
         openConversationAvatarModal(convId);
     } else if (button && button.classList.contains('more-conv-btn')) {
-        // 移动端：点击三点图标弹出专属管理Action Sheet
+        // 点击三点图标弹出会话管理操作面板：
+        // 桌面端传入按钮元素作为锚点 → 浮层小菜单；移动端忽略锚点 → 底部抽屉
         e.stopPropagation();
-        openConvActionsSheet(id);
+        openConvActionsSheet(id, { anchorEl: button });
     } else {
         // 批量选择模式下拦截点击，执行勾选切换，不触发会话跳转
         if (state.batchSelectMode) {
@@ -620,7 +622,12 @@ function handleToggleCollapse(messageBubble, button) {
  * Handles message deletion
  */
 async function handleDeleteMessage(activeBranch, index) {
-    if (confirm('确定要删除这条消息吗？此操作不可恢复。')) {
+    if (await showConfirm({
+        title: '删除消息',
+        message: '确定要删除这条消息吗？此操作不可恢复。',
+        confirmText: '删除',
+        danger: true
+    })) {
         activeBranch.splice(index, 1);
         const conv = state.conversations[state.currentConversationId];
         if (conv) {
@@ -731,7 +738,12 @@ export async function handleDuplicateConversation(id) {
  * Handles conversation deletion
  */
 export async function handleDeleteConversation(id) {
-    if (!confirm('确定要将该会话移入回收站吗？\n（回收站将安全保留 10 天，随时可恢复）')) return;
+    if (!(await showConfirm({
+        title: '移入回收站',
+        message: '确定要将该会话移入回收站吗？\n（回收站将安全保留 10 天，随时可恢复）',
+        confirmText: '移入回收站',
+        danger: true
+    }))) return;
 
     try {
         const { trashManager } = await import('./services/trash-manager.js?v=temp');

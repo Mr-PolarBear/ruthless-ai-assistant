@@ -47,7 +47,13 @@ body.immersive-mode .message-bubble {
    ========================================================================== */
 #immersive-mode-btn {
     cursor: pointer;
+    position: relative;
     transition: opacity 0.25s ease, transform 0.25s ease, background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease !important;
+}
+
+#immersive-mode-btn.panel-open {
+    opacity: 1 !important;
+    transform: scale(1.05);
 }
 
 /* 激活状态：高亮主题色与微光扩散效果 */

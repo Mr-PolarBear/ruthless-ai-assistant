@@ -1,0 +1,906 @@
+/* ============================================================================
+ * 新会话动态交互式引导卡片 (welcome-guide.css)
+ * 完整适配浅色模式 (body[data-theme="light"])、深色模式 (body[data-theme="dark"])
+ * 以及项目内置多套彩色主题，严格使用 CSS 变量与高对比度层次。
+ * ============================================================================ */
+
+.welcome-guide {
+    width: 100%;
+    max-width: 880px;
+    margin: auto;
+    padding: 16px 14px 24px;
+    box-sizing: border-box;
+    animation: wgFadeSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes wgFadeSlideIn {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.wg-shell {
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    padding: 18px 20px;
+    box-shadow: var(--shadow-md);
+    color: var(--text-primary);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: var(--transition);
+}
+
+/* 精简模式：仅保留头部与实时状态条 */
+.welcome-guide.is-compact .wg-collapsible-body {
+    display: none;
+}
+
+.welcome-guide.is-compact .wg-shell {
+    padding: 12px 16px;
+    gap: 10px;
+}
+
+/* ---------- 头部区域 ---------- */
+.wg-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.wg-title-group {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+}
+
+.wg-logo-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.14);
+    border: 1px solid rgba(var(--primary-rgb), 0.28);
+}
+
+.wg-title-text {
+    min-width: 0;
+}
+
+.wg-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+    line-height: 1.3;
+    color: var(--text-primary);
+}
+
+.wg-subtitle {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+.wg-compact-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-deep);
+    color: var(--text-secondary);
+    font-size: 12px;
+    cursor: pointer;
+    transition: var(--transition);
+    flex-shrink: 0;
+}
+
+.wg-compact-toggle:hover {
+    color: var(--text-primary);
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.1);
+}
+
+/* ---------- 实时状态胶囊条 ---------- */
+.wg-status-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.wg-status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-deep);
+    color: var(--text-secondary);
+    font-size: 12px;
+    line-height: 1.2;
+    cursor: pointer;
+    max-width: 100%;
+    transition: var(--transition);
+}
+
+.wg-status-pill:hover {
+    color: var(--text-primary);
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.12);
+    transform: translateY(-1px);
+}
+
+.wg-pill-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--primary-color);
+    flex-shrink: 0;
+}
+
+.wg-pill-text {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 240px;
+}
+
+/* ---------- 分区通用标题 ---------- */
+.wg-collapsible-body {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.wg-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.wg-section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.wg-section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.wg-section-hint {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+}
+
+/* ---------- 一、三档思考场景卡片 ---------- */
+.wg-tier-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.wg-tier-card {
+    background: var(--bg-deep);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    transition: var(--transition);
+}
+
+.wg-tier-card:hover {
+    border-color: rgba(var(--primary-rgb), 0.55);
+    transform: translateY(-1px);
+}
+
+.wg-tier-card.is-active {
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.1);
+    box-shadow: 0 0 0 1px rgba(var(--primary-rgb), 0.25);
+}
+
+.wg-tier-top {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.wg-tier-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    flex-shrink: 0;
+}
+
+.wg-tier-fast .wg-tier-icon {
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.14);
+}
+
+.wg-tier-balanced .wg-tier-icon {
+    color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.15);
+}
+
+.wg-tier-deep .wg-tier-icon {
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.15);
+}
+
+.wg-tier-name {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.wg-tier-active-badge {
+    margin-left: auto;
+    display: none;
+    align-items: center;
+    gap: 3px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.16);
+    padding: 2px 7px;
+    border-radius: 999px;
+}
+
+.wg-tier-card.is-active .wg-tier-active-badge {
+    display: inline-flex;
+}
+
+.wg-tier-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    flex: 1;
+}
+
+.wg-tier-desc strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.wg-tier-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.wg-mini-btn {
+    padding: 4px 9px;
+    border-radius: 6px;
+    border: 1px solid rgba(var(--primary-rgb), 0.35);
+    background: rgba(var(--primary-rgb), 0.12);
+    color: var(--text-primary);
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.wg-mini-btn:hover {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #ffffff;
+}
+
+.wg-mini-btn-ghost {
+    border-color: var(--border-color);
+    background: transparent;
+    color: var(--text-secondary);
+}
+
+.wg-mini-btn-ghost:hover {
+    background: rgba(var(--primary-rgb), 0.12);
+    border-color: var(--primary-color);
+    color: var(--text-primary);
+}
+
+/* ---------- 二、长短对话一键预设卡片 ---------- */
+.wg-preset-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.wg-preset-card {
+    background: var(--bg-deep);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 12px 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    transition: var(--transition);
+}
+
+.wg-preset-card:hover {
+    border-color: rgba(var(--primary-rgb), 0.5);
+}
+
+.wg-preset-card.is-active {
+    border-color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.08);
+}
+
+.wg-preset-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--text-primary);
+}
+
+.wg-preset-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--primary-color);
+    flex-shrink: 0;
+}
+
+.wg-preset-badge {
+    margin-left: auto;
+    display: none;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.14);
+}
+
+.wg-preset-card.is-active .wg-preset-badge {
+    display: inline-flex;
+}
+
+.wg-preset-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+    flex: 1;
+}
+
+.wg-preset-desc strong {
+    color: var(--text-primary);
+    font-weight: 600;
+}
+
+.wg-preset-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 2px;
+}
+
+.wg-preset-btn {
+    padding: 5px 11px;
+    border-radius: 7px;
+    border: 1px solid rgba(var(--primary-rgb), 0.45);
+    background: rgba(var(--primary-rgb), 0.15);
+    color: var(--text-primary);
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.wg-preset-btn:hover {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #ffffff;
+}
+
+.wg-preset-btn-primary {
+    background: var(--primary-color);
+    border-color: var(--primary-color);
+    color: #ffffff;
+}
+
+.wg-preset-btn-primary:hover {
+    background: var(--primary-hover);
+    border-color: var(--primary-hover);
+}
+
+/* ---------- 三、温馨提示动态轮播条 ---------- */
+.wg-tips-box {
+    background: var(--bg-deep);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.wg-tips-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.wg-tips-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.wg-tips-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--primary-color);
+}
+
+.wg-tip-counter {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+}
+
+.wg-tips-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.wg-tip-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 4px;
+}
+
+.wg-tip-dot {
+    width: 6px;
+    height: 6px;
+    padding: 0;
+    border: none;
+    border-radius: 999px;
+    background: var(--border-color);
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.wg-tip-dot.is-active {
+    width: 16px;
+    background: var(--primary-color);
+}
+
+.wg-icon-btn {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-medium);
+    color: var(--text-secondary);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.wg-icon-btn:hover {
+    color: var(--text-primary);
+    border-color: var(--primary-color);
+}
+
+.wg-text-toggle-btn {
+    padding: 3px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-medium);
+    color: var(--text-secondary);
+    font-size: 11.5px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.wg-text-toggle-btn:hover {
+    color: var(--primary-color);
+    border-color: var(--primary-color);
+}
+
+.wg-tip-carousel-body.is-switching {
+    animation: wgTipSwitch 0.24s ease both;
+}
+
+@keyframes wgTipSwitch {
+    from {
+        opacity: 0.25;
+        transform: translateX(6px);
+    }
+    to {
+        opacity: 1;
+        transform: translateX(0);
+    }
+}
+
+.wg-tip-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.wg-tip-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--primary-color);
+    background: rgba(var(--primary-rgb), 0.14);
+}
+
+.wg-tip-title {
+    font-size: 12.5px;
+    color: var(--text-primary);
+}
+
+.wg-tip-desc {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+.wg-inline-link-btn {
+    padding: 1px 8px;
+    border-radius: 5px;
+    border: 1px solid rgba(var(--primary-rgb), 0.45);
+    background: transparent;
+    color: var(--primary-color);
+    font-size: 11px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.wg-inline-link-btn:hover {
+    background: var(--primary-color);
+    color: #ffffff;
+}
+
+.wg-all-tips-list {
+    list-style: none;
+    margin: 0;
+    padding: 4px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    border-top: 1px dashed var(--border-color);
+}
+
+/* — 为什么这么写 —
+ * 项目全局 base.css 中的 .hidden 仅设置 opacity: 0 而保留物理占位，
+ * 必须显式声明 display: none，避免折叠的 7 条提示列表把卡片底部撑出大片空白。
+ */
+.wg-tip-carousel-body.wg-hidden,
+.wg-all-tips-list.wg-hidden {
+    display: none !important;
+}
+
+.wg-all-tip-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.wg-all-tip-num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(var(--primary-rgb), 0.15);
+    color: var(--primary-color);
+    font-size: 11px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.wg-all-tip-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.wg-all-tip-head {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-primary);
+    margin-bottom: 2px;
+}
+
+.wg-all-tip-content p {
+    margin: 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+/* ---------- 四、缓存对比折叠卡片 ---------- */
+.wg-cache-card {
+    background: var(--bg-deep);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    overflow: hidden;
+}
+
+.wg-cache-toggle {
+    width: 100%;
+    padding: 10px 12px;
+    border: none;
+    background: transparent;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    transition: var(--transition);
+}
+
+.wg-cache-toggle:hover {
+    background: rgba(var(--primary-rgb), 0.08);
+}
+
+.wg-cache-title-wrap {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.wg-cache-icon {
+    display: inline-flex;
+    align-items: center;
+    color: var(--primary-color);
+}
+
+.wg-best-pill {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 7px;
+    border-radius: 999px;
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.14);
+}
+
+.wg-cache-chevron {
+    display: inline-flex;
+    align-items: center;
+    color: var(--text-secondary);
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.wg-cache-card.is-open .wg-cache-chevron {
+    transform: rotate(180deg);
+}
+
+.wg-cache-body {
+    display: none;
+    padding: 0 12px 12px;
+    border-top: 1px solid var(--border-color);
+}
+
+.wg-cache-card.is-open .wg-cache-body {
+    display: block;
+}
+
+.wg-cache-lead {
+    margin: 10px 0 8px;
+    font-size: 12px;
+    line-height: 1.55;
+    color: var(--text-secondary);
+}
+
+.wg-cache-lead code,
+.wg-cache-tip code {
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-size: 11.5px;
+}
+
+.wg-cache-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+}
+
+.wg-cache-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    min-width: 520px;
+}
+
+.wg-cache-table th,
+.wg-cache-table td {
+    padding: 7px 9px;
+    text-align: left;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+.wg-cache-table th {
+    background: var(--bg-medium);
+    color: var(--text-primary);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.wg-cache-table tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.wg-cache-table td strong {
+    color: var(--text-primary);
+}
+
+.wg-row-best {
+    background: rgba(16, 185, 129, 0.07);
+}
+
+.wg-rating {
+    display: inline-block;
+    padding: 1px 7px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.wg-rating-best {
+    color: #10b981;
+    background: rgba(16, 185, 129, 0.16);
+}
+
+.wg-rating-mid {
+    color: #f59e0b;
+    background: rgba(245, 158, 11, 0.16);
+}
+
+.wg-rating-low {
+    color: var(--text-secondary);
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+}
+
+.wg-cache-tip {
+    margin: 8px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-secondary);
+}
+
+.wg-cache-tip strong {
+    color: var(--text-primary);
+}
+
+/* ---------- 浅色模式精细对比度调优 ---------- */
+body[data-theme="light"] .wg-shell {
+    background: var(--bg-medium);
+    border-color: var(--border-color);
+    box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+body[data-theme="light"] .wg-tier-card,
+body[data-theme="light"] .wg-preset-card,
+body[data-theme="light"] .wg-tips-box,
+body[data-theme="light"] .wg-cache-card {
+    background: var(--bg-deep);
+}
+
+body[data-theme="light"] .wg-tier-fast .wg-tier-icon,
+body[data-theme="light"] .wg-best-pill,
+body[data-theme="light"] .wg-rating-best,
+body[data-theme="light"] .wg-preset-badge {
+    color: #059669;
+}
+
+body[data-theme="light"] .wg-tier-deep .wg-tier-icon,
+body[data-theme="light"] .wg-rating-mid {
+    color: #d97706;
+}
+
+/* ---------- 深色模式显式增强 ---------- */
+body[data-theme="dark"] .wg-shell {
+    background: var(--bg-medium);
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.32);
+}
+
+body[data-theme="dark"] .wg-tier-card,
+body[data-theme="dark"] .wg-preset-card,
+body[data-theme="dark"] .wg-tips-box,
+body[data-theme="dark"] .wg-cache-card {
+    background: rgba(0, 0, 0, 0.22);
+    border-color: rgba(255, 255, 255, 0.1);
+}
+
+body[data-theme="dark"] .wg-status-pill,
+body[data-theme="dark"] .wg-compact-toggle {
+    background: rgba(0, 0, 0, 0.24);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+/* ---------- 移动端响应式适配 ---------- */
+@media (max-width: 768px) {
+    .welcome-guide {
+        padding: 10px 8px 18px;
+    }
+
+    .wg-shell {
+        padding: 14px 12px;
+        border-radius: 12px;
+        gap: 12px;
+    }
+
+    .wg-tier-grid,
+    .wg-preset-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .wg-pill-text {
+        max-width: 180px;
+    }
+
+    .wg-tip-dots {
+        display: none;
+    }
+}

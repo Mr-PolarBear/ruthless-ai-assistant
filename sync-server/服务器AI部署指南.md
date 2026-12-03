@@ -32,7 +32,7 @@
 在开始执行配置前，AI 需确认以下两个参数（如果用户已提供则直接使用，否则简明询问用户）：
 1. **服务拟使用的域名**（例如：`sync.mydomain.com`）；
 2. **前端网页访问地址（CORS 白名单）**：
-   - 若要绑定生产域名：**必须同时包含带 `www` 和不带 `www` 的形式**（例如：`["https://www.axureshow.com", "https://axureshow.com"]`）；
+   - 若要绑定生产域名：**必须同时包含带 `www` 和不带 `www` 的形式**（例如：`["https://www.yourdomain.com", "https://yourdomain.com"]`）；
    - 若用户需要临时支持任意前端调试，可保留 `["*"]`。
 
 ---
@@ -201,10 +201,9 @@ sysctl net.ipv4.tcp_congestion_control
 {
   "listen": "127.0.0.1:8443",
   "allowedOrigins": [
-    "https://www.axureshow.com",
-    "https://axureshow.com",
-    "https://www.axxiu.cn",
-    "https://axxiu.cn"
+    "https://www.yourdomain.com",
+    "https://yourdomain.com",
+    "https://chat.yourdomain.com"
   ],
   "maxSnapshotBytes": 52428800,
   "maxTotalStorageBytes": 1073741824,
@@ -232,7 +231,7 @@ sysctl net.ipv4.tcp_congestion_control
 curl -fsSL https://$DOMAIN/api/health
 
 # 2. 验证 OPTIONS 跨域与 Range 响应头透传
-curl -I -X OPTIONS -H "Origin: https://www.axureshow.com" \
+curl -I -X OPTIONS -H "Origin: https://www.yourdomain.com" \
   -H "Access-Control-Request-Method: GET" \
   -H "Access-Control-Request-Headers: Range,Authorization" \
   https://$DOMAIN/api/snapshots/test

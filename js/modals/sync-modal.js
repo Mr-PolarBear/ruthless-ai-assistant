@@ -16,6 +16,7 @@ import { setSyncItem, getSyncItem, clearSyncCredentials } from '../services/sync
 import { buildConversationBundle, generateManifest } from '../services/sync-bundle.js?v=temp';
 import { importConversations, isConversationContentIdentical, escapeHtml, saveToLocalStorage } from '../utils.js?v=temp';
 import { notify } from '../ui-updater.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let isInitialized = false;
 let currentTab = 'upload';
@@ -1547,7 +1548,7 @@ async function loadSnapshotTimeline() {
                 const idsStr = e.currentTarget.getAttribute('data-history-ids') || '';
                 const ids = idsStr.split(',').filter(Boolean);
                 if (ids.length === 0) return;
-                if (!confirm(`确定要清理这 ${ids.length} 个历史版本吗？\n\n• 将仅保留最新的快照版本；\n• 云端历史备份被清理后，对应的存储配额将立即释放。`)) {
+                if (!await showConfirm({ title: '清理历史版本', message: `确定要清理这 ${ids.length} 个历史版本吗？\n\n• 将仅保留最新的快照版本；\n• 云端历史备份被清理后，对应的存储配额将立即释放。`, confirmText: '清理', danger: true })) {
                     return;
                 }
 
@@ -1590,7 +1591,7 @@ async function loadSnapshotTimeline() {
             btn.addEventListener('click', async (e) => {
                 const snapshotId = e.currentTarget.getAttribute('data-id');
                 if (!snapshotId) return;
-                if (!confirm('确定要从云端彻底删除该快照吗？\n\n• 该操作不可撤销；\n• 对应占用的云端存储配额将立即全额释放。')) {
+                if (!await showConfirm({ title: '删除云端快照', message: '确定要从云端彻底删除该快照吗？\n\n• 该操作不可撤销；\n• 对应占用的云端存储配额将立即全额释放。', confirmText: '彻底删除', danger: true })) {
                     return;
                 }
 
@@ -1627,7 +1628,7 @@ export async function applySnapshot(snapshotId, targetConvId = null) {
         ? '确定要将该会话同步加载到本地吗？（若检测到与本地内容冲突，将弹窗提供覆盖对比与保护）'
         : '确定要将快照中的会话加载到本地吗？（若检测到与本地内容冲突，将弹窗提供覆盖对比与保护）';
 
-    if (!confirm(confirmPrompt)) {
+    if (!await showConfirm({ title: '加载云端快照', message: confirmPrompt, confirmText: '加载到本地', danger: false })) {
         return;
     }
 
@@ -1838,7 +1839,7 @@ export async function applySnapshot(snapshotId, targetConvId = null) {
  * @param {boolean} [promptConfirm=true] - 是否弹窗二次确认
  */
 async function handleLogout(promptConfirm = true) {
-    if (promptConfirm && !confirm('确定要退出当前账号的云同步登录吗？本地会话数据不会受到任何影响。')) {
+    if (promptConfirm && !await showConfirm({ title: '退出云同步登录', message: '确定要退出当前账号的云同步登录吗？本地会话数据不会受到任何影响。', confirmText: '退出登录', danger: false })) {
         return;
     }
     try {
@@ -1859,7 +1860,7 @@ async function handleLogout(promptConfirm = true) {
  * 统一处理切换服务器节点（清除凭证并抹除 serverUrl，切回配置输入状态）
  */
 async function handleChangeServer() {
-    if (!confirm('切换节点将断开当前连接并重新配置服务器地址，确定切换吗？\n\n• 本地已保存的会话不受任何影响；\n• 需重新输入新节点的服务器地址。')) {
+    if (!await showConfirm({ title: '切换同步节点', message: '切换节点将断开当前连接并重新配置服务器地址，确定切换吗？\n\n• 本地已保存的会话不受任何影响；\n• 需重新输入新节点的服务器地址。', confirmText: '切换节点', danger: false })) {
         return;
     }
     try {
@@ -1968,7 +1969,7 @@ async function loadDeviceAndQuotaInfo() {
             devList.querySelectorAll('.sync-revoke-btn').forEach(btn => {
                 btn.addEventListener('click', async (e) => {
                     const devId = e.currentTarget.getAttribute('data-id');
-                    if (confirm('确定吊销此设备的同步授权吗？')) {
+                    if (await showConfirm({ title: '吊销设备授权', message: '确定吊销此设备的同步授权吗？', confirmText: '吊销', danger: true })) {
                         try {
                             setLoading(true, '正在吊销设备...');
                             await revokeDevice(devId);

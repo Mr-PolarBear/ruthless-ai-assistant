@@ -2071,7 +2071,7 @@ async function maybeWarnHistoryVersionLimit(convId) {
 
         showErrorDialog(
             '历史版本提醒',
-            `当前会话的历史总结版本已达到 <strong>${historyCount}</strong> 个。版本快照会持续累积（上限 30 条），建议及时在【会话记忆与智能总结 → 历史版本】中清理或回滚旧版本，避免存储膨胀。`,
+            `当前会话的历史总结版本已达到 【${historyCount}】 个。版本快照会持续累积（上限 30 条），建议及时在【会话记忆与智能总结 → 历史版本】中清理或回滚旧版本，避免存储膨胀。`,
             'warning'
         );
     } catch (e) {

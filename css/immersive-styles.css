@@ -1,0 +1,1438 @@
+/* ==========================================================================
+   多风格沉浸皮肤与轻量风格选择浮层样式表 (Immersive Multi-Style Themes)
+   支持浅色 (light) 与深色系主题 (dark / 彩色暗色) 完整双模式无缝适配
+   ========================================================================== */
+
+/* — 为什么这么写 —
+   1. 主题自适应策略：项目中除 data-theme="light" 为浅色外，其余 8 套主题均属深色基底，
+      因此使用 body:not([data-theme="light"]) 统一匹配深色系皮肤，并显式兼容 body[data-theme="dark"]，
+      杜绝用户在任意深色主题下切入微信/QQ风格时出现刺眼大白块；
+   2. 优先级压制自定义内联变量：系统设置中的气泡颜色/宽度通过 style.setProperty(..., 'important') 注入变量，
+      本表在具体风格下直接覆写 .message-bubble 背景、文字色与宽度，退出沉浸后即刻无损恢复原自定义外观；
+   3. Shadow DOM 颜色穿透：CSS 自定义属性天然穿透 Shadow DOM，因此在各风格气泡上同步覆写
+      --accent-blue / --text-primary / --text-secondary，保证正文链接、引用与表格在绿泡/蓝泡内高对比可读。
+*/
+
+/* ==========================================================================
+   一、右侧按钮旁轻量风格选择浮层 (#immersive-style-panel)
+   ========================================================================== */
+#immersive-style-panel,
+.immersive-style-panel {
+    position: absolute;
+    bottom: 11.2rem;
+    right: 4.8rem;
+    width: 288px;
+    max-height: min(72vh, 460px);
+    background-color: var(--bg-medium);
+    border: 1px solid var(--border-color);
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.08);
+    z-index: 1001;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateX(8px) scale(0.96);
+    transform-origin: right center;
+    transition: opacity 0.18s ease, transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+    color: var(--text-primary);
+}
+
+#immersive-style-panel.active,
+.immersive-style-panel.active {
+    display: flex;
+    opacity: 1;
+    transform: translateX(0) scale(1);
+    pointer-events: auto;
+}
+
+body[data-theme="dark"] #immersive-style-panel,
+body:not([data-theme="light"]) #immersive-style-panel {
+    background-color: #1f222a;
+    border-color: rgba(255, 255, 255, 0.12);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.immersive-panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 11px 14px 9px;
+    border-bottom: 1px solid var(--border-color);
+    background-color: var(--bg-medium);
+    flex-shrink: 0;
+}
+
+body[data-theme="dark"] .immersive-panel-header,
+body:not([data-theme="light"]) .immersive-panel-header {
+    background-color: #252932;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.immersive-panel-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.immersive-panel-close {
+    width: 24px;
+    height: 24px;
+    border: none;
+    background: transparent;
+    color: var(--text-secondary);
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+    padding: 0;
+}
+
+.immersive-panel-close:hover {
+    background-color: var(--bg-light);
+    color: var(--text-primary);
+}
+
+body[data-theme="dark"] .immersive-panel-close:hover,
+body:not([data-theme="light"]) .immersive-panel-close:hover {
+    background-color: rgba(255, 255, 255, 0.1);
+    color: #f3f4f6;
+}
+
+.immersive-style-list {
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.immersive-style-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid transparent;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--text-primary);
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    box-sizing: border-box;
+}
+
+.immersive-style-item:hover {
+    background-color: var(--bg-light);
+    border-color: var(--border-color);
+}
+
+.immersive-style-item:active {
+    transform: scale(0.985);
+}
+
+.immersive-style-item.active {
+    background-color: color-mix(in srgb, var(--accent-blue, #2563eb) 12%, transparent);
+    border-color: color-mix(in srgb, var(--accent-blue, #2563eb) 50%, transparent);
+}
+
+body[data-theme="dark"] .immersive-style-item:hover,
+body:not([data-theme="light"]) .immersive-style-item:hover {
+    background-color: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.12);
+}
+
+body[data-theme="dark"] .immersive-style-item.active,
+body:not([data-theme="light"]) .immersive-style-item.active {
+    background-color: rgba(59, 130, 246, 0.18);
+    border-color: rgba(96, 165, 250, 0.55);
+}
+
+/* 迷你双气泡视觉缩略预览卡片 */
+.immersive-style-preview {
+    width: 44px;
+    height: 32px;
+    border-radius: 7px;
+    border: 1px solid rgba(0, 0, 0, 0.1);
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    flex-shrink: 0;
+    box-sizing: border-box;
+    position: relative;
+    overflow: hidden;
+}
+
+body[data-theme="dark"] .immersive-style-preview,
+body:not([data-theme="light"]) .immersive-style-preview {
+    border-color: rgba(255, 255, 255, 0.16);
+}
+
+.immersive-preview-row {
+    display: flex;
+    align-items: center;
+    gap: 3px;
+}
+
+.immersive-preview-row.user {
+    justify-content: flex-end;
+}
+
+.immersive-preview-dot {
+    width: 6px;
+    height: 6px;
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+.immersive-preview-bar {
+    height: 7px;
+    border-radius: 3px;
+    display: inline-block;
+}
+
+.immersive-preview-row.ai .immersive-preview-bar {
+    width: 20px;
+}
+
+.immersive-preview-row.user .immersive-preview-bar {
+    width: 18px;
+}
+
+/* 各风格预览微缩配色 */
+.immersive-style-preview[data-preview="off"] {
+    background: var(--bg-deep);
+}
+.immersive-style-preview[data-preview="off"] .immersive-preview-bar.ai {
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+    width: 24px;
+}
+.immersive-style-preview[data-preview="off"] .immersive-preview-bar.user {
+    background: var(--accent-blue, #3b82f6);
+    width: 20px;
+}
+
+.immersive-style-preview[data-preview="classic"] {
+    background: var(--bg-deep);
+}
+.immersive-style-preview[data-preview="classic"] .immersive-preview-bar.ai {
+    background: var(--text-secondary);
+    opacity: 0.45;
+    width: 28px;
+    height: 5px;
+}
+.immersive-style-preview[data-preview="classic"] .immersive-preview-bar.user {
+    background: var(--accent-blue, #3b82f6);
+    opacity: 0.85;
+    width: 22px;
+    height: 5px;
+}
+
+.immersive-style-preview[data-preview="wechat"] {
+    background: #ededed;
+}
+.immersive-style-preview[data-preview="wechat"] .immersive-preview-dot {
+    border-radius: 2px;
+    background: #b7bec7;
+}
+.immersive-style-preview[data-preview="wechat"] .immersive-preview-bar.ai {
+    background: #ffffff;
+    border-radius: 2px;
+}
+.immersive-style-preview[data-preview="wechat"] .immersive-preview-bar.user {
+    background: #95ec69;
+    border-radius: 2px;
+}
+
+.immersive-style-preview[data-preview="qq"] {
+    background: #eef2f8;
+}
+.immersive-style-preview[data-preview="qq"] .immersive-preview-dot {
+    border-radius: 50%;
+    background: #9ec5fe;
+}
+.immersive-style-preview[data-preview="qq"] .immersive-preview-bar.ai {
+    background: #ffffff;
+    border-radius: 5px;
+}
+.immersive-style-preview[data-preview="qq"] .immersive-preview-bar.user {
+    background: linear-gradient(135deg, #1e9fff, #0084ff);
+    border-radius: 5px;
+}
+
+.immersive-style-preview[data-preview="imessage"] {
+    background: #ffffff;
+}
+.immersive-style-preview[data-preview="imessage"] .immersive-preview-bar.ai {
+    background: #e5e5ea;
+    border-radius: 999px;
+    width: 24px;
+}
+.immersive-style-preview[data-preview="imessage"] .immersive-preview-bar.user {
+    background: #007aff;
+    border-radius: 999px;
+    width: 22px;
+}
+
+.immersive-style-preview[data-preview="novel"] {
+    background: #f5efe6;
+}
+.immersive-style-preview[data-preview="novel"] .immersive-preview-bar.ai {
+    background: #9c8a74;
+    width: 32px;
+    height: 4px;
+    border-radius: 2px;
+}
+.immersive-style-preview[data-preview="novel"] .immersive-preview-bar.user {
+    background: #c8b69c;
+    width: 26px;
+    height: 4px;
+    border-radius: 2px;
+    margin-right: auto;
+}
+
+/* 暗黑模式下同步预览块深色感 */
+body[data-theme="dark"] .immersive-style-preview[data-preview="wechat"],
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="wechat"] {
+    background: #141414;
+}
+body[data-theme="dark"] .immersive-style-preview[data-preview="wechat"] .immersive-preview-bar.ai,
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="wechat"] .immersive-preview-bar.ai {
+    background: #2c2c2c;
+}
+body[data-theme="dark"] .immersive-style-preview[data-preview="wechat"] .immersive-preview-bar.user,
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="wechat"] .immersive-preview-bar.user {
+    background: #247a48;
+}
+
+body[data-theme="dark"] .immersive-style-preview[data-preview="qq"],
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="qq"] {
+    background: #141821;
+}
+body[data-theme="dark"] .immersive-style-preview[data-preview="qq"] .immersive-preview-bar.ai,
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="qq"] .immersive-preview-bar.ai {
+    background: #262c3a;
+}
+
+body[data-theme="dark"] .immersive-style-preview[data-preview="imessage"],
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="imessage"] {
+    background: #0a0a0c;
+}
+body[data-theme="dark"] .immersive-style-preview[data-preview="imessage"] .immersive-preview-bar.ai,
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="imessage"] .immersive-preview-bar.ai {
+    background: #2c2c2e;
+}
+
+body[data-theme="dark"] .immersive-style-preview[data-preview="novel"],
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="novel"] {
+    background: #1a1c22;
+}
+body[data-theme="dark"] .immersive-style-preview[data-preview="novel"] .immersive-preview-bar.ai,
+body:not([data-theme="light"]) .immersive-style-preview[data-preview="novel"] .immersive-preview-bar.ai {
+    background: #7c7569;
+}
+
+.immersive-style-meta {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.immersive-style-name {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.25;
+}
+
+.immersive-style-desc {
+    font-size: 0.72rem;
+    color: var(--text-secondary);
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.immersive-style-check {
+    width: 18px;
+    height: 18px;
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--accent-blue, #2563eb);
+    opacity: 0;
+    transform: scale(0.7);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.immersive-style-item.active .immersive-style-check {
+    opacity: 1;
+    transform: scale(1);
+}
+
+/* 按钮按当前激活风格变化微光色，一眼分辨当前模式 */
+body[data-immersive-style="wechat"] #immersive-mode-btn.active {
+    background-color: #07c160 !important;
+    box-shadow: 0 0 12px rgba(7, 193, 96, 0.45), var(--shadow-md) !important;
+}
+body[data-immersive-style="qq"] #immersive-mode-btn.active {
+    background-color: #0099ff !important;
+    box-shadow: 0 0 12px rgba(0, 153, 255, 0.45), var(--shadow-md) !important;
+}
+body[data-immersive-style="imessage"] #immersive-mode-btn.active {
+    background-color: #007aff !important;
+    box-shadow: 0 0 12px rgba(0, 122, 255, 0.45), var(--shadow-md) !important;
+}
+body[data-immersive-style="novel"] #immersive-mode-btn.active {
+    background-color: #b5844c !important;
+    box-shadow: 0 0 12px rgba(181, 132, 76, 0.45), var(--shadow-md) !important;
+}
+
+/* ==========================================================================
+   二、Plan B 外侧头像槽位（默认隐藏，仅 IM 风格下展示，零侵入标准视图）
+   ========================================================================== */
+.immersive-outer-avatar {
+    display: none;
+    flex-shrink: 0;
+    width: 40px;
+    height: 40px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    cursor: pointer;
+    user-select: none;
+    margin-top: 2px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+    transition: transform 0.15s ease;
+}
+
+.immersive-outer-avatar:hover {
+    transform: scale(1.04);
+}
+
+.immersive-outer-avatar img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+/* 共享规则：带外侧头像的 IM 风格（微信 & QQ） */
+body[data-immersive-style="wechat"] .message-wrapper:not(.placeholder),
+body[data-immersive-style="qq"] .message-wrapper:not(.placeholder) {
+    max-width: 100% !important;
+    width: 100%;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    margin-bottom: 16px;
+    align-items: flex-start;
+    gap: 11px;
+}
+
+body[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder),
+body[data-immersive-style="wechat"] .message-wrapper.error:not(.placeholder),
+body[data-immersive-style="qq"] .message-wrapper.ai:not(.placeholder),
+body[data-immersive-style="qq"] .message-wrapper.error:not(.placeholder) {
+    flex-direction: row;
+    justify-content: flex-start;
+}
+
+body[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder),
+body[data-immersive-style="qq"] .message-wrapper.user:not(.placeholder) {
+    flex-direction: row-reverse;
+    justify-content: flex-start;
+}
+
+body[data-immersive-style="wechat"] .message-wrapper:not(.placeholder) > .immersive-outer-avatar,
+body[data-immersive-style="qq"] .message-wrapper:not(.placeholder) > .immersive-outer-avatar {
+    display: flex;
+}
+
+body[data-immersive-style="wechat"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing),
+body[data-immersive-style="qq"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing) {
+    max-width: min(76%, 760px) !important;
+    min-width: 0;
+}
+
+/* ==========================================================================
+   三、风格 1：微信风格 (wechat) —— 浅色 / 深色双适配 + 顶栏/底栏融合
+   ========================================================================== */
+
+/* 浅色模式微信 */
+body[data-immersive-style="wechat"] #chat-messages {
+    background-color: #ededed !important;
+}
+
+body[data-immersive-style="wechat"] .persona-bar {
+    background: rgba(237, 237, 237, 0.92) !important;
+    border-color: #dcdcdc !important;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06) !important;
+}
+
+body[data-immersive-style="wechat"] .input-area {
+    background: #f7f7f7 !important;
+    border-top-color: #e4e4e4 !important;
+}
+
+body[data-immersive-style="wechat"] .input-wrapper {
+    background-color: #ffffff !important;
+    border-color: #e2e2e2 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04) !important;
+}
+
+body[data-immersive-style="wechat"] .input-wrapper:focus-within {
+    border-color: #07c160 !important;
+    box-shadow: 0 0 0 2px rgba(7, 193, 96, 0.16) !important;
+}
+
+/* 微信标志性方圆角头像 */
+body[data-immersive-style="wechat"] .immersive-outer-avatar {
+    border-radius: 6px;
+    background: #ffffff;
+    border: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+/* 微信气泡本体 */
+body[data-immersive-style="wechat"] .message-wrapper:not(.placeholder) .message-bubble {
+    padding: 0.72rem 0.95rem !important;
+    border-radius: 6px !important;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05) !important;
+    position: relative;
+}
+
+body[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: #95ec69 !important;
+    color: #111111 !important;
+    border: 1px solid #86df5a !important;
+    --text-primary: #111111;
+    --text-secondary: #2e5922;
+    --accent-blue: #0a5e2a;
+    --border-color: rgba(0, 0, 0, 0.12);
+}
+
+body[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: #ffffff !important;
+    color: #191919 !important;
+    border: 1px solid #e5e5e5 !important;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+}
+
+/* 微信气泡指向头像的小三角 */
+body[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    right: -6px;
+    width: 10px;
+    height: 10px;
+    background: #95ec69;
+    border-top: 1px solid #86df5a;
+    border-right: 1px solid #86df5a;
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+
+body[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: -6px;
+    width: 10px;
+    height: 10px;
+    background: #ffffff;
+    border-left: 1px solid #e5e5e5;
+    border-bottom: 1px solid #e5e5e5;
+    transform: rotate(45deg);
+    pointer-events: none;
+}
+
+/* 微信底部折叠按钮适配浅色绿泡可读性 */
+body[data-immersive-style="wechat"] .message-wrapper.user .message-bottom-actions button {
+    color: #1e4620 !important;
+    border-color: rgba(0, 0, 0, 0.15) !important;
+    background: rgba(255, 255, 255, 0.35) !important;
+}
+
+/* 深色模式微信 (dark 及其他暗系主题) */
+body[data-theme="dark"][data-immersive-style="wechat"] #chat-messages,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #chat-messages {
+    background-color: #111111 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .persona-bar,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .persona-bar {
+    background: rgba(25, 25, 25, 0.92) !important;
+    border-color: #2b2b2b !important;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .input-area,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .input-area {
+    background: #1a1a1a !important;
+    border-top-color: #2a2a2a !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .input-wrapper,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .input-wrapper {
+    background-color: #262626 !important;
+    border-color: #363636 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .immersive-outer-avatar,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .immersive-outer-avatar {
+    background: #2c2c2c;
+    border-color: rgba(255, 255, 255, 0.08);
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: #247a48 !important;
+    color: #f2fff6 !important;
+    border-color: #2c8f56 !important;
+    --text-primary: #f2fff6;
+    --text-secondary: #bce8cc;
+    --accent-blue: #c8ffd9;
+    --border-color: rgba(255, 255, 255, 0.16);
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: #2c2c2c !important;
+    color: #e8e8e8 !important;
+    border-color: #383838 !important;
+    --text-primary: #e8e8e8;
+    --text-secondary: #a6a6a6;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble::before,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble::before {
+    background: #247a48;
+    border-color: #2c8f56;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble::before,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble::before {
+    background: #2c2c2c;
+    border-color: #383838;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .message-wrapper.user .message-bottom-actions button,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .message-wrapper.user .message-bottom-actions button {
+    color: #e2ffe9 !important;
+    border-color: rgba(255, 255, 255, 0.22) !important;
+    background: rgba(0, 0, 0, 0.18) !important;
+}
+
+/* ==========================================================================
+   四、风格 2：QQ 风格 (qq) —— 圆形头像 + 蓝白轻盈气泡 + 顶栏/底栏融合
+   ========================================================================== */
+
+/* 浅色模式 QQ */
+body[data-immersive-style="qq"] #chat-messages {
+    background-color: #f2f4f8 !important;
+}
+
+body[data-immersive-style="qq"] .persona-bar {
+    background: rgba(242, 244, 248, 0.92) !important;
+    border-color: #dce3ee !important;
+    box-shadow: 0 3px 12px rgba(0, 128, 255, 0.07) !important;
+}
+
+body[data-immersive-style="qq"] .input-area {
+    background: #f5f7fb !important;
+    border-top-color: #e1e7f0 !important;
+}
+
+body[data-immersive-style="qq"] .input-wrapper {
+    background-color: #ffffff !important;
+    border-color: #dce4f0 !important;
+    border-radius: 14px !important;
+    box-shadow: 0 2px 8px rgba(0, 132, 255, 0.06) !important;
+}
+
+body[data-immersive-style="qq"] .input-wrapper:focus-within {
+    border-color: #0099ff !important;
+    box-shadow: 0 0 0 3px rgba(0, 153, 255, 0.16) !important;
+}
+
+/* QQ 标志性正圆头像 */
+body[data-immersive-style="qq"] .immersive-outer-avatar {
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 102, 204, 0.12);
+}
+
+body[data-immersive-style="qq"] .message-wrapper:not(.placeholder) .message-bubble {
+    padding: 0.78rem 1.05rem !important;
+    border-radius: 14px !important;
+}
+
+body[data-immersive-style="qq"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: linear-gradient(135deg, #24a4ff 0%, #0084ff 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-top-right-radius: 4px !important;
+    box-shadow: 0 3px 10px rgba(0, 132, 255, 0.22) !important;
+    --text-primary: #ffffff;
+    --text-secondary: rgba(255, 255, 255, 0.85);
+    --accent-blue: #dff2ff;
+    --border-color: rgba(255, 255, 255, 0.25);
+}
+
+body[data-immersive-style="qq"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: #ffffff !important;
+    color: #1f2329 !important;
+    border: 1px solid #e6ebf2 !important;
+    border-top-left-radius: 4px !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05) !important;
+    --text-primary: #1f2329;
+    --text-secondary: #64748b;
+}
+
+/* 深色模式 QQ */
+body[data-theme="dark"][data-immersive-style="qq"] #chat-messages,
+body:not([data-theme="light"])[data-immersive-style="qq"] #chat-messages {
+    background-color: #14171f !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .persona-bar,
+body:not([data-theme="light"])[data-immersive-style="qq"] .persona-bar {
+    background: rgba(24, 29, 40, 0.92) !important;
+    border-color: #2b3245 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .input-area,
+body:not([data-theme="light"])[data-immersive-style="qq"] .input-area {
+    background: #181c26 !important;
+    border-top-color: #262d3d !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .input-wrapper,
+body:not([data-theme="light"])[data-immersive-style="qq"] .input-wrapper {
+    background-color: #222736 !important;
+    border-color: #323a4f !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .immersive-outer-avatar,
+body:not([data-theme="light"])[data-immersive-style="qq"] .immersive-outer-avatar {
+    background: #252b3b;
+    border-color: #323a4f;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .message-wrapper.user:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="qq"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: linear-gradient(135deg, #1b88ff 0%, #0d63d8 100%) !important;
+    color: #ffffff !important;
+    box-shadow: 0 3px 12px rgba(13, 99, 216, 0.32) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .message-wrapper.ai:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="qq"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: #232836 !important;
+    color: #eaeef5 !important;
+    border-color: #31384b !important;
+    --text-primary: #eaeef5;
+    --text-secondary: #98a2b3;
+}
+
+/* ==========================================================================
+   五、风格 3：iOS 短信风 (imessage) —— 极简胶囊气泡 + 纯净画布 + 毛玻璃栏
+   ========================================================================== */
+
+body[data-immersive-style="imessage"] #chat-messages {
+    background-color: #ffffff !important;
+}
+
+body[data-immersive-style="imessage"] .persona-bar {
+    background: rgba(248, 248, 250, 0.86) !important;
+    backdrop-filter: blur(16px) saturate(180%) !important;
+    border-color: rgba(0, 0, 0, 0.08) !important;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05) !important;
+}
+
+body[data-immersive-style="imessage"] .input-area {
+    background: rgba(249, 249, 251, 0.94) !important;
+    border-top-color: #e5e5ea !important;
+}
+
+body[data-immersive-style="imessage"] .input-wrapper {
+    background-color: #ffffff !important;
+    border-color: #d1d1d6 !important;
+    border-radius: 20px !important;
+    box-shadow: none !important;
+}
+
+body[data-immersive-style="imessage"] .input-wrapper:focus-within {
+    border-color: #007aff !important;
+    box-shadow: 0 0 0 3px rgba(0, 122, 255, 0.14) !important;
+}
+
+body[data-immersive-style="imessage"] .message-wrapper:not(.placeholder) {
+    margin-bottom: 12px;
+}
+
+body[data-immersive-style="imessage"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing) {
+    max-width: min(76%, 720px) !important;
+    padding: 0.72rem 1.05rem !important;
+    border-radius: 20px !important;
+    box-shadow: none !important;
+}
+
+body[data-immersive-style="imessage"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: #007aff !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-bottom-right-radius: 5px !important;
+    --text-primary: #ffffff;
+    --text-secondary: rgba(255, 255, 255, 0.85);
+    --accent-blue: #d6ecff;
+    --border-color: rgba(255, 255, 255, 0.25);
+}
+
+body[data-immersive-style="imessage"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: #e9e9eb !important;
+    color: #111111 !important;
+    border: none !important;
+    border-bottom-left-radius: 5px !important;
+    --text-primary: #111111;
+    --text-secondary: #55555a;
+}
+
+/* 深色模式 iOS 短信 */
+body[data-theme="dark"][data-immersive-style="imessage"] #chat-messages,
+body:not([data-theme="light"])[data-immersive-style="imessage"] #chat-messages {
+    background-color: #000000 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .persona-bar,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .persona-bar {
+    background: rgba(28, 28, 30, 0.85) !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .input-area,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .input-area {
+    background: #121214 !important;
+    border-top-color: #2c2c2e !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .input-wrapper,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .input-wrapper {
+    background-color: #1c1c1e !important;
+    border-color: #38383a !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .message-wrapper.user:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: #0a84ff !important;
+    color: #ffffff !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .message-wrapper.ai:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: #262629 !important;
+    color: #f5f5f7 !important;
+    --text-primary: #f5f5f7;
+    --text-secondary: #a1a1a6;
+}
+
+/* ==========================================================================
+   六、风格 4：小说阅读风 (novel) —— 居中书页流 + 护眼暖纸/暗夜墨蓝 + 去气泡框
+   ========================================================================== */
+
+body[data-immersive-style="novel"] #chat-messages {
+    background-color: #f5efe6 !important;
+}
+
+body[data-immersive-style="novel"] .persona-bar {
+    background: rgba(240, 232, 219, 0.92) !important;
+    border-color: #ddd1be !important;
+    box-shadow: 0 2px 10px rgba(87, 65, 38, 0.08) !important;
+}
+
+body[data-immersive-style="novel"] .input-area {
+    background: #ede5d8 !important;
+    border-top-color: #ddd1be !important;
+}
+
+body[data-immersive-style="novel"] .input-wrapper {
+    background-color: #faf6f0 !important;
+    border-color: #d9cbb6 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 2px 8px rgba(87, 65, 38, 0.06) !important;
+}
+
+body[data-immersive-style="novel"] .input-wrapper:focus-within {
+    border-color: #b5844c !important;
+    box-shadow: 0 0 0 2px rgba(181, 132, 76, 0.18) !important;
+}
+
+/* 居中书页列宽，打破左右气泡割裂感 */
+body[data-immersive-style="novel"] .message-wrapper:not(.placeholder) {
+    max-width: 780px !important;
+    width: 100%;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    justify-content: stretch !important;
+    margin-bottom: 14px;
+}
+
+body[data-immersive-style="novel"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing) {
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: none !important;
+    border-radius: 8px !important;
+    letter-spacing: 0.02em;
+}
+
+/* 用户输入化为柔和“读者指令/引文卡片” */
+body[data-immersive-style="novel"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: #ebe2d3 !important;
+    color: #4a3d2f !important;
+    border: none !important;
+    border-left: 3px solid #b5844c !important;
+    border-radius: 4px 8px 8px 4px !important;
+    padding: 0.7rem 1.05rem !important;
+    --text-primary: #4a3d2f;
+    --text-secondary: #7c6a55;
+    --accent-blue: #8c5a2b;
+}
+
+/* AI 正文彻底融入纸面书页 */
+body[data-immersive-style="novel"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: transparent !important;
+    color: #2b251e !important;
+    border: none !important;
+    border-bottom: 1px dashed rgba(139, 115, 85, 0.24) !important;
+    border-radius: 0 !important;
+    padding: 0.65rem 0.4rem 1.15rem !important;
+    --text-primary: #2b251e;
+    --text-secondary: #756756;
+    --accent-blue: #8c5a2b;
+}
+
+body[data-immersive-style="novel"] .message-wrapper.user .message-bottom-actions button {
+    color: #5c4b39 !important;
+    border-color: rgba(139, 115, 85, 0.3) !important;
+    background: rgba(255, 255, 255, 0.4) !important;
+}
+
+/* 深色模式小说阅读（护眼暖墨灰，防纯黑眩光） */
+body[data-theme="dark"][data-immersive-style="novel"] #chat-messages,
+body:not([data-theme="light"])[data-immersive-style="novel"] #chat-messages {
+    background-color: #181a1f !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .persona-bar,
+body:not([data-theme="light"])[data-immersive-style="novel"] .persona-bar {
+    background: rgba(29, 32, 39, 0.92) !important;
+    border-color: #303440 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .input-area,
+body:not([data-theme="light"])[data-immersive-style="novel"] .input-area {
+    background: #1d2027 !important;
+    border-top-color: #2d313c !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .input-wrapper,
+body:not([data-theme="light"])[data-immersive-style="novel"] .input-wrapper {
+    background-color: #242832 !important;
+    border-color: #353a47 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .message-wrapper.user:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="novel"] .message-wrapper.user:not(.placeholder) .message-bubble {
+    background: #23262f !important;
+    color: #d6cfc2 !important;
+    border-left-color: #c59862 !important;
+    --text-primary: #d6cfc2;
+    --text-secondary: #9c9588;
+    --accent-blue: #dfb580;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .message-wrapper.ai:not(.placeholder) .message-bubble,
+body:not([data-theme="light"])[data-immersive-style="novel"] .message-wrapper.ai:not(.placeholder) .message-bubble {
+    background: transparent !important;
+    color: #d8d4cc !important;
+    border-bottom-color: rgba(216, 212, 204, 0.12) !important;
+    --text-primary: #d8d4cc;
+    --text-secondary: #959086;
+    --accent-blue: #dfb580;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .message-wrapper.user .message-bottom-actions button,
+body:not([data-theme="light"])[data-immersive-style="novel"] .message-wrapper.user .message-bottom-actions button {
+    color: #d6cfc2 !important;
+    border-color: rgba(214, 207, 194, 0.24) !important;
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+
+/* ==========================================================================
+   七、移动端与窄屏适配 (<= 768px)
+   ========================================================================== */
+@media (max-width: 768px) {
+    /* 浮层贴合移动端悬浮按钮左侧，限制最大宽度防视口溢出 */
+    #immersive-style-panel,
+    .immersive-style-panel {
+        right: 42px !important;
+        bottom: 9.8rem !important;
+        width: 248px;
+        max-width: calc(100vw - 52px) !important;
+        max-height: min(65vh, 410px);
+    }
+
+    /* 移动端外侧头像微缩，为气泡留出充足阅读宽度 */
+    .immersive-outer-avatar {
+        width: 34px;
+        height: 34px;
+    }
+
+    body[data-immersive-style="wechat"] .message-wrapper:not(.placeholder),
+    body[data-immersive-style="qq"] .message-wrapper:not(.placeholder) {
+        gap: 8px;
+        margin-bottom: 13px;
+    }
+
+    body[data-immersive-style="wechat"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing),
+    body[data-immersive-style="qq"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing) {
+        max-width: calc(100% - 46px) !important;
+        padding: 0.65rem 0.85rem !important;
+    }
+
+    body[data-immersive-style="imessage"] .message-wrapper:not(.placeholder) .message-bubble:not(.editing) {
+        max-width: 86% !important;
+        padding: 0.65rem 0.9rem !important;
+    }
+
+    body[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble::before,
+    body[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble::before {
+        top: 11px;
+        width: 8px;
+        height: 8px;
+    }
+
+    body[data-immersive-style="wechat"] .message-wrapper.user:not(.placeholder) .message-bubble::before {
+        right: -5px;
+    }
+
+    body[data-immersive-style="wechat"] .message-wrapper.ai:not(.placeholder) .message-bubble::before {
+        left: -5px;
+    }
+}
+
+
+/* ==========================================================================
+   八、Plan B：沉浸模式底部输入区全控件配套皮肤与低频控件折叠机制
+   ========================================================================== */
+
+/* — 为什么这么写 —
+   1. 默认非沉浸模式下，展开切换按钮 #immersive-input-toggle-btn 完全隐藏，对标准工作台零视觉打扰；
+   2. 开启任意沉浸模式后，自动收起低频工作台控件（API/模型下拉框、数据库选表），
+      仅保留“展开小钮 + 附件/快捷/MCP + 风格化发送按钮”，让底部输入区彻底脱离工具感、贴近真实聊天软件；
+   3. 点击 #immersive-input-toggle-btn 切换 body.immersive-input-expanded 即可随时呼出切换模型或 API；
+   4. 所有发送按钮换肤均显式排除 :not(.stop)，确保流式生成中的红色停止警示按钮优先级绝对不受覆盖。
+*/
+
+/* 标准工作台模式隐藏展开小钮 */
+#immersive-input-toggle-btn,
+.immersive-input-toggle-btn {
+    display: none !important;
+}
+
+/* 沉浸模式下显现展开小钮 */
+body.immersive-mode #immersive-input-toggle-btn {
+    display: inline-flex !important;
+    align-items: center;
+    justify-content: center;
+    border-radius: 8px;
+    transition: background-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
+}
+
+body.immersive-mode #immersive-input-toggle-btn.expanded {
+    color: var(--accent-blue, #2563eb);
+    background-color: color-mix(in srgb, var(--accent-blue, #2563eb) 14%, transparent);
+}
+
+/* 沉浸模式默认折叠低频控件（桌面与移动端均生效，仅隐藏输入栏触发按钮，不影响三联浮层内的下拉框） */
+body.immersive-mode:not(.immersive-input-expanded) #reasoning-effort-selector,
+body.immersive-mode:not(.immersive-input-expanded) #choose-db-btn {
+    display: none !important;
+}
+
+/* 沉浸模式展开态：让统一模型思考胶囊在沉浸输入区内圆润柔和 */
+body.immersive-mode.immersive-input-expanded #reasoning-effort-selector {
+    border-radius: 8px;
+    transition: border-color 0.16s ease, background-color 0.16s ease;
+}
+
+/* ---------- 1. 微信风格输入区全控件配套 ---------- */
+body[data-immersive-style="wechat"] .input-wrapper {
+    padding: 0.45rem 0.65rem !important;
+}
+
+body[data-immersive-style="wechat"] #message-input {
+    color: #191919 !important;
+}
+
+body[data-immersive-style="wechat"] #message-input::placeholder {
+    color: #9e9e9e !important;
+}
+
+body[data-immersive-style="wechat"] .input-area-btn {
+    color: #555555 !important;
+    border-radius: 6px !important;
+}
+
+body[data-immersive-style="wechat"] .input-area-btn:hover {
+    color: #07c160 !important;
+    background-color: rgba(7, 193, 96, 0.1) !important;
+}
+
+body[data-immersive-style="wechat"] #immersive-input-toggle-btn.expanded {
+    color: #07c160 !important;
+    background-color: rgba(7, 193, 96, 0.14) !important;
+}
+
+body[data-immersive-style="wechat"] #api-selector,
+body[data-immersive-style="wechat"] #model-selector,
+body[data-immersive-style="wechat"] #reasoning-effort-selector {
+    background-color: #f5f5f5 !important;
+    color: #2c2c2c !important;
+    border: 1px solid #e2e2e2 !important;
+    border-radius: 6px !important;
+}
+
+body[data-immersive-style="wechat"] #send-button:not(.stop) {
+    background: #07c160 !important;
+    color: #ffffff !important;
+    border-radius: 6px !important;
+    box-shadow: 0 2px 6px rgba(7, 193, 96, 0.28) !important;
+}
+
+body[data-immersive-style="wechat"] #send-button:not(.stop):hover {
+    background: #06ad56 !important;
+    box-shadow: 0 3px 10px rgba(7, 193, 96, 0.38) !important;
+}
+
+/* 微信深色模式输入区 */
+body[data-theme="dark"][data-immersive-style="wechat"] #message-input,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #message-input {
+    color: #ededed !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] #message-input::placeholder,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #message-input::placeholder {
+    color: #777777 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .input-area-btn,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .input-area-btn {
+    color: #a8a8a8 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] .input-area-btn:hover,
+body:not([data-theme="light"])[data-immersive-style="wechat"] .input-area-btn:hover {
+    color: #2aae67 !important;
+    background-color: rgba(42, 174, 103, 0.16) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] #api-selector,
+body[data-theme="dark"][data-immersive-style="wechat"] #model-selector,
+body[data-theme="dark"][data-immersive-style="wechat"] #reasoning-effort-selector,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #api-selector,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #model-selector,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #reasoning-effort-selector {
+    background-color: #1f1f1f !important;
+    color: #e5e5e5 !important;
+    border-color: #3a3a3a !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] #send-button:not(.stop),
+body:not([data-theme="light"])[data-immersive-style="wechat"] #send-button:not(.stop) {
+    background: #248a52 !important;
+    color: #ffffff !important;
+    box-shadow: 0 2px 8px rgba(36, 138, 82, 0.35) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="wechat"] #send-button:not(.stop):hover,
+body:not([data-theme="light"])[data-immersive-style="wechat"] #send-button:not(.stop):hover {
+    background: #2ca261 !important;
+}
+
+/* ---------- 2. QQ 风格输入区全控件配套 ---------- */
+body[data-immersive-style="qq"] #message-input {
+    color: #1f2329 !important;
+}
+
+body[data-immersive-style="qq"] #message-input::placeholder {
+    color: #8c96a6 !important;
+}
+
+body[data-immersive-style="qq"] .input-area-btn {
+    color: #5c6b82 !important;
+    border-radius: 10px !important;
+}
+
+body[data-immersive-style="qq"] .input-area-btn:hover {
+    color: #0084ff !important;
+    background-color: rgba(0, 132, 255, 0.1) !important;
+}
+
+body[data-immersive-style="qq"] #immersive-input-toggle-btn.expanded {
+    color: #0084ff !important;
+    background-color: rgba(0, 132, 255, 0.14) !important;
+}
+
+body[data-immersive-style="qq"] #api-selector,
+body[data-immersive-style="qq"] #model-selector,
+body[data-immersive-style="qq"] #reasoning-effort-selector {
+    background-color: #f3f6fb !important;
+    color: #1f2329 !important;
+    border: 1px solid #d5e1f2 !important;
+    border-radius: 10px !important;
+}
+
+body[data-immersive-style="qq"] #send-button:not(.stop) {
+    background: linear-gradient(135deg, #24a4ff 0%, #0084ff 100%) !important;
+    color: #ffffff !important;
+    border-radius: 12px !important;
+    box-shadow: 0 3px 10px rgba(0, 132, 255, 0.28) !important;
+}
+
+body[data-immersive-style="qq"] #send-button:not(.stop):hover {
+    background: linear-gradient(135deg, #3bb0ff 0%, #0074e6 100%) !important;
+    box-shadow: 0 4px 12px rgba(0, 132, 255, 0.38) !important;
+}
+
+/* QQ 深色模式输入区 */
+body[data-theme="dark"][data-immersive-style="qq"] #message-input,
+body:not([data-theme="light"])[data-immersive-style="qq"] #message-input {
+    color: #eaeef5 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] #message-input::placeholder,
+body:not([data-theme="light"])[data-immersive-style="qq"] #message-input::placeholder {
+    color: #7e899f !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .input-area-btn,
+body:not([data-theme="light"])[data-immersive-style="qq"] .input-area-btn {
+    color: #9ba7be !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] .input-area-btn:hover,
+body:not([data-theme="light"])[data-immersive-style="qq"] .input-area-btn:hover {
+    color: #38a0ff !important;
+    background-color: rgba(56, 160, 255, 0.14) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="qq"] #api-selector,
+body[data-theme="dark"][data-immersive-style="qq"] #model-selector,
+body[data-theme="dark"][data-immersive-style="qq"] #reasoning-effort-selector,
+body:not([data-theme="light"])[data-immersive-style="qq"] #api-selector,
+body:not([data-theme="light"])[data-immersive-style="qq"] #model-selector,
+body:not([data-theme="light"])[data-immersive-style="qq"] #reasoning-effort-selector {
+    background-color: #191e2b !important;
+    color: #eaeef5 !important;
+    border-color: #313a50 !important;
+}
+
+/* ---------- 3. iOS 短信风输入区全控件配套 ---------- */
+body[data-immersive-style="imessage"] #message-input {
+    color: #111111 !important;
+}
+
+body[data-immersive-style="imessage"] #message-input::placeholder {
+    color: #8e8e93 !important;
+}
+
+body[data-immersive-style="imessage"] .input-area-btn {
+    color: #636366 !important;
+    border-radius: 9999px !important;
+}
+
+body[data-immersive-style="imessage"] .input-area-btn:hover {
+    color: #007aff !important;
+    background-color: rgba(0, 122, 255, 0.1) !important;
+}
+
+body[data-immersive-style="imessage"] #immersive-input-toggle-btn.expanded {
+    color: #007aff !important;
+    background-color: rgba(0, 122, 255, 0.14) !important;
+}
+
+body[data-immersive-style="imessage"] #api-selector,
+body[data-immersive-style="imessage"] #model-selector,
+body[data-immersive-style="imessage"] #reasoning-effort-selector {
+    background-color: #f2f2f7 !important;
+    color: #1c1c1e !important;
+    border: 1px solid #d1d1d6 !important;
+    border-radius: 9999px !important;
+}
+
+/* 标志性苹果蓝圆形发送按钮 */
+body[data-immersive-style="imessage"] #send-button:not(.stop) {
+    background: #007aff !important;
+    color: #ffffff !important;
+    border-radius: 9999px !important;
+    box-shadow: 0 2px 8px rgba(0, 122, 255, 0.3) !important;
+}
+
+body[data-immersive-style="imessage"] #send-button:not(.stop):hover {
+    background: #0066d6 !important;
+}
+
+/* iOS 短信深色模式输入区 */
+body[data-theme="dark"][data-immersive-style="imessage"] #message-input,
+body:not([data-theme="light"])[data-immersive-style="imessage"] #message-input {
+    color: #f5f5f7 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] #message-input::placeholder,
+body:not([data-theme="light"])[data-immersive-style="imessage"] #message-input::placeholder {
+    color: #8e8e93 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .input-area-btn,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .input-area-btn {
+    color: #aeaeb2 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] .input-area-btn:hover,
+body:not([data-theme="light"])[data-immersive-style="imessage"] .input-area-btn:hover {
+    color: #0a84ff !important;
+    background-color: rgba(10, 132, 255, 0.16) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] #api-selector,
+body[data-theme="dark"][data-immersive-style="imessage"] #model-selector,
+body[data-theme="dark"][data-immersive-style="imessage"] #reasoning-effort-selector,
+body:not([data-theme="light"])[data-immersive-style="imessage"] #api-selector,
+body:not([data-theme="light"])[data-immersive-style="imessage"] #model-selector,
+body:not([data-theme="light"])[data-immersive-style="imessage"] #reasoning-effort-selector {
+    background-color: #2c2c2e !important;
+    color: #f5f5f7 !important;
+    border-color: #3a3a3c !important;
+}
+
+body[data-theme="dark"][data-immersive-style="imessage"] #send-button:not(.stop),
+body:not([data-theme="light"])[data-immersive-style="imessage"] #send-button:not(.stop) {
+    background: #0a84ff !important;
+}
+
+/* ---------- 4. 小说阅读风输入区全控件配套 ---------- */
+/* 输入卡严格对齐 780px 居中书页列宽，上下视觉一脉相承 */
+body[data-immersive-style="novel"] .input-wrapper {
+    max-width: 780px !important;
+}
+
+body[data-immersive-style="novel"] #message-input {
+    color: #2b251e !important;
+}
+
+body[data-immersive-style="novel"] #message-input::placeholder {
+    color: #9a8b78 !important;
+}
+
+body[data-immersive-style="novel"] .input-area-btn {
+    color: #7c6a55 !important;
+    border-radius: 8px !important;
+}
+
+body[data-immersive-style="novel"] .input-area-btn:hover {
+    color: #8c5a2b !important;
+    background-color: rgba(181, 132, 76, 0.14) !important;
+}
+
+body[data-immersive-style="novel"] #immersive-input-toggle-btn.expanded {
+    color: #8c5a2b !important;
+    background-color: rgba(181, 132, 76, 0.18) !important;
+}
+
+body[data-immersive-style="novel"] #api-selector,
+body[data-immersive-style="novel"] #model-selector,
+body[data-immersive-style="novel"] #reasoning-effort-selector {
+    background-color: #f0e8db !important;
+    color: #3e3328 !important;
+    border: 1px solid #d5c6b0 !important;
+    border-radius: 8px !important;
+}
+
+body[data-immersive-style="novel"] #send-button:not(.stop) {
+    background: #b5844c !important;
+    color: #fffaf3 !important;
+    border-radius: 8px !important;
+    box-shadow: 0 2px 8px rgba(139, 98, 52, 0.25) !important;
+}
+
+body[data-immersive-style="novel"] #send-button:not(.stop):hover {
+    background: #9f703c !important;
+}
+
+/* 小说阅读深色模式输入区 */
+body[data-theme="dark"][data-immersive-style="novel"] #message-input,
+body:not([data-theme="light"])[data-immersive-style="novel"] #message-input {
+    color: #dcd6ca !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] #message-input::placeholder,
+body:not([data-theme="light"])[data-immersive-style="novel"] #message-input::placeholder {
+    color: #8a8377 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .input-area-btn,
+body:not([data-theme="light"])[data-immersive-style="novel"] .input-area-btn {
+    color: #a89f91 !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] .input-area-btn:hover,
+body:not([data-theme="light"])[data-immersive-style="novel"] .input-area-btn:hover {
+    color: #dfb580 !important;
+    background-color: rgba(223, 181, 128, 0.14) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] #immersive-input-toggle-btn.expanded,
+body:not([data-theme="light"])[data-immersive-style="novel"] #immersive-input-toggle-btn.expanded {
+    color: #dfb580 !important;
+    background-color: rgba(223, 181, 128, 0.18) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] #api-selector,
+body[data-theme="dark"][data-immersive-style="novel"] #model-selector,
+body[data-theme="dark"][data-immersive-style="novel"] #reasoning-effort-selector,
+body:not([data-theme="light"])[data-immersive-style="novel"] #api-selector,
+body:not([data-theme="light"])[data-immersive-style="novel"] #model-selector,
+body:not([data-theme="light"])[data-immersive-style="novel"] #reasoning-effort-selector {
+    background-color: #1c1f27 !important;
+    color: #d8d2c6 !important;
+    border-color: #363c4b !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] #send-button:not(.stop),
+body:not([data-theme="light"])[data-immersive-style="novel"] #send-button:not(.stop) {
+    background: #c59862 !important;
+    color: #191612 !important;
+    box-shadow: 0 2px 8px rgba(197, 152, 98, 0.3) !important;
+}
+
+body[data-theme="dark"][data-immersive-style="novel"] #send-button:not(.stop):hover,
+body:not([data-theme="light"])[data-immersive-style="novel"] #send-button:not(.stop):hover {
+    background: #d6aa74 !important;
+}

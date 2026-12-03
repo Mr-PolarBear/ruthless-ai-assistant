@@ -18,6 +18,7 @@ import { getSyncItem, setSyncItem } from '../services/sync-store.js?v=temp';
 import { escapeHtml } from '../utils.js?v=temp';
 import { notify } from '../ui-updater.js?v=temp';
 import { openSyncModal, applySnapshot } from './sync-modal.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let modalOverlay = null;
 let currentActiveConvId = null;
@@ -646,7 +647,7 @@ async function loadConvTimeline(convId, encKeyHex, settings, convMeta = null) {
                         confirmMsg = `⚠️ 警告：该快照属于包含 ${convCount} 个会话的整包备份！\n\n• 从云端删除它将导致该包内的所有 ${convCount} 个会话备份一同被彻底删除；\n• 该操作不可撤销，且会释放云端配额。\n\n确定仍要彻底删除整个备份包吗？`;
                     }
 
-                    if (!confirm(confirmMsg)) {
+                    if (!await showConfirm({ title: '删除云端快照', message: confirmMsg, confirmText: '彻底删除', danger: true })) {
                         return;
                     }
 

@@ -460,7 +460,7 @@ function handleExampleActionClick(e) {
             notify.copy('已复制查找正则表达式！');
             highlightSuccessBtn(btn);
         }).catch(err => {
-            alert('复制失败，请手动选择复制: ' + err.message);
+            notify.error('复制失败，请手动选择复制: ' + err.message, 5000);
         });
     } else if (action === 'copy-replace') {
         if (!example.replace) return;
@@ -468,7 +468,7 @@ function handleExampleActionClick(e) {
             notify.copy('已复制替换内容！');
             highlightSuccessBtn(btn);
         }).catch(err => {
-            alert('复制失败，请手动选择复制: ' + err.message);
+            notify.error('复制失败，请手动选择复制: ' + err.message, 5000);
         });
     } else if (action === 'apply') {
         applyExampleToForm(example);

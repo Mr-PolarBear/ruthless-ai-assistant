@@ -30,6 +30,7 @@
     --transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 
     --font-size-base: 16px;
+    --font-weight-base: 500;
 
     /* Custom User Bubble Colors */
     --user-bubble-gradient-start: #2A5A9E;

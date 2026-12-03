@@ -29,7 +29,8 @@ export function setupEventListeners() {
                 const simpleTab = document.getElementById('history-view-simple');
                 if (simpleTab) simpleTab.click();
             }
-            await createNewConversation();
+            // 点击新建会话：清除角色，不继承上一个会话的角色
+            await createNewConversation({ resetPersona: true });
             if (window.innerWidth <= 768) {
                 const { closeSidebarMobile } = await import('./ui-events.js?v=temp');
                 closeSidebarMobile();

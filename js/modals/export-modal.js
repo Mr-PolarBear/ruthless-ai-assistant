@@ -12,11 +12,29 @@ import { notify } from '../ui-updater.js?v=temp';
 import { extractThinkingFromContent } from '../utils.js?v=temp';
 import { normalizeRealtimeConfig, calculateVirtualDate, formatVirtualTimestamp } from '../services/realtime-mode.js?v=temp';
 import { buildSingleConversationData } from '../services/sync-bundle.js?v=temp';
+import { buildSingleConversationZip, getConversationAvatarSize, downloadBlobFile, formatBytes } from '../services/backup-archive.js?v=temp';
 
 /** 当前正在准备导出的会话ID */
 let currentExportConvId = null;
 /** 当前导出的会话数据缓存 */
 let currentExportConvData = null;
+/** 当前会话头像体积（字节，0 表示无头像） */
+let currentExportAvatarSize = 0;
+
+/**
+ * 刷新“同时导出会话头像”选项的显示与红字体积
+ * — 为什么这么写 —
+ * 头像 Blob 存在 IndexedDB 中，JSON 只能带引用ID；仅在 JSON 格式且会话确有头像时才展示该选项，
+ * 勾选则打 zip（会话 JSON + 头像文件），不勾选保持旧版纯 JSON，兼容老的导入流程。
+ * @param {string} format - 当前选中的导出格式
+ */
+function updateAvatarOptionState(format) {
+    const group = document.getElementById('export-avatar-option-group');
+    if (!group) return;
+    group.style.display = format === 'json' && currentExportAvatarSize > 0 ? 'block' : 'none';
+    const sizeEl = document.getElementById('export-avatar-size');
+    if (sizeEl) sizeEl.textContent = currentExportAvatarSize > 0 ? `（${formatBytes(currentExportAvatarSize)}）` : '';
+}
 
 /**
  * 触发浏览器下载 Blob 内容
@@ -560,6 +578,8 @@ export function updateExportModalFormState() {
         dom.exportRangeEnd.disabled = !isCustomFloor;
     }
 
+    updateAvatarOptionState(format);
+
     // 4. 根据 JSON / 文本 切换分支、后缀与楼层切片区
     if (!dom.exportBranchGroup || !dom.exportConvBranchSelect) return;
 
@@ -718,10 +738,20 @@ export async function openExportConvModal(convId) {
         txtExtRadio.checked = true;
     }
 
-    // 7. 刷新界面状态
+    // 7. 统计会话头像体积并默认勾选附带导出（读取失败视为无头像，不阻塞导出）
+    currentExportAvatarSize = 0;
+    try {
+        currentExportAvatarSize = await getConversationAvatarSize(conversation);
+    } catch (err) {
+        console.warn('读取会话头像体积失败:', err);
+    }
+    const avatarCheckbox = document.getElementById('export-include-avatar-checkbox');
+    if (avatarCheckbox) avatarCheckbox.checked = true;
+
+    // 8. 刷新界面状态
     updateExportModalFormState();
 
-    // 8. 展示弹窗
+    // 9. 展示弹窗
     if (dom.exportConvModal) {
         dom.exportConvModal.style.display = 'flex';
         dom.exportConvModal.classList.add('visible');
@@ -737,6 +767,7 @@ export function closeExportConvModal() {
     dom.exportConvModal.style.display = 'none';
     currentExportConvId = null;
     currentExportConvData = null;
+    currentExportAvatarSize = 0;
 }
 
 /**
@@ -843,9 +874,17 @@ export async function executeExportConversation() {
             }
             convToExport.version = '2.0';
 
-            const jsonString = JSON.stringify(convToExport, null, 2);
-            const fileName = `${sanitizedTitle}-${dateStr}_${timeStr}.json`;
-            downloadBlob(jsonString, fileName, 'application/json;charset=utf-8');
+            const avatarCheckbox = document.getElementById('export-include-avatar-checkbox');
+            const includeAvatar = currentExportAvatarSize > 0 && avatarCheckbox && avatarCheckbox.checked;
+            if (includeAvatar) {
+                // 带头像：会话 JSON + 头像文件打包 zip，导入端可直接识别还原
+                const zipBlob = await buildSingleConversationZip(convToExport);
+                downloadBlobFile(zipBlob, `${sanitizedTitle}-${dateStr}_${timeStr}.zip`);
+            } else {
+                const jsonString = JSON.stringify(convToExport, null, 2);
+                const fileName = `${sanitizedTitle}-${dateStr}_${timeStr}.json`;
+                downloadBlob(jsonString, fileName, 'application/json;charset=utf-8');
+            }
         } else {
             // === 导出 TXT 或 Markdown 格式 ===
             const branches = Array.isArray(conversation.branches) ? conversation.branches : [[]];

@@ -1,0 +1,391 @@
+/* ============================================================
+ * 模型、API 与思考等级三联配置浮层 & 统一单胶囊按钮样式
+ * (浅色 + 深色双模式 + 移动端完整适配)
+ * ============================================================ */
+
+/* 输入栏唯一胶囊按钮：默认展示「最终模型(超长省略号) · 思考等级」 */
+#reasoning-effort-selector.model-trio-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 5px;
+    padding: 0 10px;
+    min-width: 110px;
+    max-width: 230px;
+    height: 32px;
+    font-family: inherit;
+    font-size: 12px;
+    line-height: 1;
+    box-sizing: border-box;
+}
+
+#reasoning-effort-selector .reasoning-btn-icon {
+    flex-shrink: 0;
+    width: 14px;
+    height: 14px;
+    opacity: 0.85;
+}
+
+#reasoning-effort-selector .reasoning-btn-model {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+    font-weight: 500;
+}
+
+#reasoning-effort-selector .reasoning-btn-sep {
+    flex-shrink: 0;
+    opacity: 0.45;
+}
+
+#reasoning-effort-selector .reasoning-btn-label {
+    flex-shrink: 0;
+    white-space: nowrap;
+    font-size: 11px;
+    opacity: 0.88;
+}
+
+#reasoning-effort-selector .reasoning-btn-chevron {
+    flex-shrink: 0;
+    width: 12px;
+    height: 12px;
+    opacity: 0.65;
+    transition: transform 0.18s ease;
+}
+
+#reasoning-effort-selector[aria-expanded="true"] .reasoning-btn-chevron {
+    transform: rotate(180deg);
+}
+
+/* ==================== 三联向上弹出浮层主体 ==================== */
+.reasoning-popover {
+    position: fixed;
+    z-index: 3200;
+    width: 324px;
+    max-width: calc(100vw - 16px);
+    max-height: calc(100vh - 24px);
+    overflow-y: auto;
+    padding: 12px;
+    border-radius: 12px;
+    background-color: var(--bg-medium, #ffffff);
+    color: var(--text-primary, #1f2937);
+    border: 1px solid var(--border-color, #e5e7eb);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translateY(6px) scale(0.98);
+    transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+    box-sizing: border-box;
+    user-select: none;
+}
+
+.reasoning-popover.visible {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translateY(0) scale(1);
+}
+
+/* 顶部标题栏 + 右上角关闭按钮 */
+.reasoning-popover-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.reasoning-popover-header-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+.reasoning-popover-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary, #1f2937);
+}
+
+.reasoning-popover-badge {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 2px 7px;
+    border-radius: 999px;
+    color: var(--primary-color, #2563eb);
+    background-color: color-mix(in srgb, var(--primary-color, #2563eb) 12%, transparent);
+    white-space: nowrap;
+}
+
+.reasoning-popover-close-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-secondary, #6b7280);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.reasoning-popover-close-btn:hover {
+    background-color: var(--bg-deep, #f3f4f6);
+    border-color: var(--border-color, #d1d5db);
+    color: var(--text-primary, #1f2937);
+}
+
+/* 第 1 & 第 2 联：API 端点与模型选择下拉框 */
+.reasoning-trio-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.reasoning-trio-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.reasoning-trio-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary, #6b7280);
+}
+
+/* 覆盖输入栏对 #api-selector / #model-selector 的历史限宽，确保三联框内全宽展示 */
+#reasoning-effort-popover .trio-select {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    height: 34px !important;
+    padding: 0 10px !important;
+    font-size: 12px !important;
+    border-radius: 8px !important;
+    border: 1px solid var(--border-color, #d1d5db) !important;
+    background-color: var(--bg-deep, #f3f4f6) !important;
+    color: var(--text-primary, #1f2937) !important;
+    box-sizing: border-box !important;
+    cursor: pointer;
+    text-overflow: ellipsis;
+}
+
+#reasoning-effort-popover .trio-select:focus {
+    outline: none;
+    border-color: var(--primary-color, #2563eb) !important;
+}
+
+#reasoning-effort-popover .trio-select:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* 第 3 联：思考等级网格胶囊 */
+.reasoning-effort-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.reasoning-chip {
+    flex: 1 1 auto;
+    min-width: 56px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #d1d5db);
+    background-color: var(--bg-deep, #f3f4f6);
+    color: var(--text-primary, #1f2937);
+    font-size: 12px;
+    font-family: inherit;
+    cursor: pointer;
+    text-align: center;
+    transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.reasoning-chip:hover {
+    border-color: var(--primary-color, #2563eb);
+}
+
+.reasoning-chip.is-selected {
+    border-color: var(--primary-color, #2563eb);
+    background-color: color-mix(in srgb, var(--primary-color, #2563eb) 14%, var(--bg-deep, #f3f4f6));
+    color: var(--primary-color, #2563eb);
+    font-weight: 600;
+}
+
+/* 不支持思考参数的提示框（SSE / Omni） */
+.reasoning-unsupported-tip {
+    font-size: 12px;
+    line-height: 1.5;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background-color: var(--bg-deep, #f3f4f6);
+    color: var(--text-secondary, #6b7280);
+    border: 1px dashed var(--border-color, #d1d5db);
+}
+
+/* 分隔线与小标题 */
+.reasoning-popover-divider {
+    height: 1px;
+    background-color: var(--border-color, #e5e7eb);
+    margin: 10px 0 8px;
+    opacity: 0.7;
+}
+
+.reasoning-popover-section-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-secondary, #6b7280);
+    margin-bottom: 6px;
+}
+
+/* 协议快捷切换列表 */
+.reasoning-protocol-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+}
+
+.reasoning-protocol-item {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #d1d5db);
+    background-color: var(--bg-deep, #f3f4f6);
+    color: var(--text-primary, #1f2937);
+    text-align: left;
+    cursor: pointer;
+    font-family: inherit;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+    min-width: 0;
+}
+
+.reasoning-protocol-item:hover {
+    border-color: var(--primary-color, #2563eb);
+}
+
+.reasoning-protocol-item.is-selected {
+    border-color: var(--primary-color, #2563eb);
+    background-color: color-mix(in srgb, var(--primary-color, #2563eb) 14%, var(--bg-deep, #f3f4f6));
+}
+
+.reasoning-protocol-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary, #1f2937);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+.reasoning-protocol-item.is-selected .reasoning-protocol-name {
+    color: var(--primary-color, #2563eb);
+}
+
+.reasoning-protocol-hint {
+    font-size: 10px;
+    color: var(--text-secondary, #6b7280);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+}
+
+/* 底部实时发包预览 */
+.reasoning-popover-preview {
+    margin-top: 10px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    background-color: var(--bg-deep, #f3f4f6);
+    border: 1px dashed var(--border-color, #d1d5db);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow: hidden;
+}
+
+.reasoning-preview-label {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--text-secondary, #6b7280);
+    flex-shrink: 0;
+}
+
+.reasoning-preview-code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11px;
+    color: var(--text-primary, #1f2937);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ==================== 深色模式显式适配 ==================== */
+body[data-theme="dark"] .reasoning-popover {
+    background-color: var(--bg-medium, #1f2430);
+    color: var(--text-primary, #e5e7eb);
+    border-color: var(--border-color, #333b4d);
+    box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+}
+
+body[data-theme="dark"] #reasoning-effort-popover .trio-select,
+body[data-theme="dark"] .reasoning-chip,
+body[data-theme="dark"] .reasoning-protocol-item,
+body[data-theme="dark"] .reasoning-popover-preview,
+body[data-theme="dark"] .reasoning-unsupported-tip {
+    background-color: var(--bg-deep, #161a23) !important;
+    border-color: var(--border-color, #333b4d) !important;
+    color: var(--text-primary, #e5e7eb) !important;
+}
+
+body[data-theme="dark"] .reasoning-popover-close-btn:hover {
+    background-color: var(--bg-deep, #161a23);
+    border-color: var(--border-color, #333b4d);
+    color: var(--text-primary, #f3f4f6);
+}
+
+body[data-theme="dark"] .reasoning-chip.is-selected,
+body[data-theme="dark"] .reasoning-protocol-item.is-selected {
+    border-color: var(--primary-color, #60a5fa) !important;
+    background-color: color-mix(in srgb, var(--primary-color, #60a5fa) 20%, var(--bg-deep, #161a23)) !important;
+}
+
+body[data-theme="dark"] .reasoning-popover-badge {
+    background-color: color-mix(in srgb, var(--primary-color, #60a5fa) 20%, transparent);
+}
+
+/* ==================== 移动端窄屏紧凑适配 ==================== */
+@media (max-width: 768px) {
+    #reasoning-effort-selector.model-trio-trigger {
+        flex: 1 1 120px !important;
+        min-width: 96px !important;
+        max-width: 185px !important;
+        padding: 0 7px !important;
+        font-size: 11px !important;
+        gap: 4px !important;
+    }
+
+    #reasoning-effort-selector .reasoning-btn-icon {
+        display: none;
+    }
+
+    .reasoning-popover {
+        width: min(320px, calc(100vw - 16px));
+        padding: 10px;
+    }
+}

@@ -15,6 +15,8 @@ import {
     renderChatMessages, formatMessagePipeline, renderFormattedContent, displayMessage, displayError, populateApiSelector, populateModelSelector, populatePersonaSelector
 } from './renderer.js?v=temp';
 import { initModelSelectorEvents } from './model-selector-manager.js?v=temp';
+import { initReasoningEffortEvents, syncReasoningEffortSelector, getSelectedReasoningEffort } from './reasoning-effort-manager.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 import { renderHistory } from './sidebar.js?v=temp';
 import { initBatchDelete } from './batch-delete.js?v=temp';
 import {
@@ -67,6 +69,7 @@ window.DEFAULT_TOOLS = DEFAULT_TOOLS;
 // Flag to track if we are saving to avoid multiple concurrent saves
 import { initContentSearchModule } from './content-search.js?v=temp';
 import { initGlobalFloatingTooltip } from './services/floating-tooltip.js?v=temp';
+import { notify } from './ui-updater.js?v=temp';
 
 let isSaving = false;
 
@@ -163,10 +166,7 @@ export async function handleSendMessage(options = {}) {
     }
 
     if (isBranching) {
-        // 若未经过分叉联动弹窗，且当前分支截取点之后确实存在会被丢弃的消息，才弹出原生确认
-        if (!options.skipBranchSummaryConfirm && activeBranch.length > (branchFromIndex + 2)) {
-            if (!confirm("确定要从此消息开始新的分支吗？当前分支后续的消息将不会保留在新分支中。")) return;
-        }
+        // 分支确认统一由调用方的分叉联动弹窗（branch-summary-confirm-modal）负责，这里直接截取分支
         const baseBranch = activeBranch.slice(0, branchFromIndex + 1);
         currentConv.branches.push(baseBranch);
         currentConv.activeBranchIndex = currentConv.branches.length - 1;
@@ -385,7 +385,8 @@ export async function handleSendMessage(options = {}) {
  * @returns {object} The newly created conversation object.
  */
 export async function createNewConversation(options = {}) {
-    const { switchView = true } = options;
+    // resetPersona：仅「新建会话」按钮传 true，新会话不继承上一个会话的角色
+    const { switchView = true, resetPersona = false } = options;
 
     if (shouldBlockConversationSwitch()) {
         const { notify } = await import('./ui-updater.js?v=temp');
@@ -404,9 +405,15 @@ export async function createNewConversation(options = {}) {
         lastModified: new Date().toISOString(),
         apiEndpointId: dom.apiSelector.value,
         model: (dom.modelSelector && dom.modelSelector.value && !dom.modelSelector.value.startsWith('__')) ? dom.modelSelector.value : '',
+        // 新建空白会话时恢复默认思考等级；欢迎页首发自动建会话时沿用当前选中的思考等级
+        reasoningEffort: resetPersona ? '' : getSelectedReasoningEffort(),
         branches: [[]],
         activeBranchIndex: 0,
-        personaId: dom.personaSelector?.value !== 'default' ? dom.personaSelector.value : null,
+        // — 为什么这么写 —
+        // 1. 点击「新建会话」时选框还停留在上一个会话的角色，直接读 DOM 会把旧角色带进新会话；
+        // 2. 仅在 resetPersona 时强制置空，switchToConversation 会据此把选框回填为「无角色 (默认)」；
+        // 3. 欢迎页首发消息、世界书/选库自动建会话等场景保持原逻辑（沿用选框当前值），不影响原有行为。
+        personaId: resetPersona ? null : (dom.personaSelector?.value !== 'default' ? dom.personaSelector.value : null),
         selectedMcpTools: [], // 乌鸦：新建会话默认不勾选任何MCP工具，严格会话隔离
         pinned: false // 乌鸦：新增置顶属性
     };
@@ -545,6 +552,7 @@ export function switchToConversation(convId) {
                 dom.apiSelector.value = conv.apiEndpointId;
                 // 乌鸦：切换会话时，联动刷新模型选择器并恢复该会话保存的模型
                 populateModelSelector(conv.apiEndpointId, conv.model);
+                syncReasoningEffortSelector(conv);
                 dom.personaSelector.value = conv.personaId || 'default';
                 dom.personaSelector.disabled = false;
                 // 切换会话时同步数据库按钮状态
@@ -571,6 +579,7 @@ export function switchToConversation(convId) {
                 const hasPersonas = Object.keys(state.personas).length > 0;
                 dom.personaSelector.value = 'default';
                 dom.personaSelector.disabled = !hasPersonas; // 只有在没有角色时才禁用
+                syncReasoningEffortSelector(null);
                 // 乌鸦：数据库按钮常驻，不再隐藏
                 // if (dom.chooseDbBtn) dom.chooseDbBtn.style.display = 'none';
                 // if (dom.chooseTableBtn) dom.chooseTableBtn.style.display = 'none';
@@ -760,6 +769,7 @@ export async function initialize() {
 
         // 乌鸦：API 切换时联动重新填充模型选择器
         populateModelSelector(apiId);
+        syncReasoningEffortSelector(currentConv, api);
 
         // 2. 更新当前会话的API端点与模型 (核心修复)
         if (currentConv) {
@@ -788,38 +798,65 @@ export async function initialize() {
 
     // 选择数据库与表合并弹窗逻辑
     // — 为什么这么写 —
-    // 1. 将原有的“选库”和“选表”两个独立按钮合并为单入口：先选数据库，确认选库后自动无缝呼出选表弹窗，精简输入区空间；
-    // 2. 配合系统启动时不加载最后一个会话的策略，如果用户在欢迎页点击选择数据库，在用户确认选中后自动新建会话承接。
+    // 1. 若当前会话已绑定有效数据库且之前已选过表，点击直接进入“选择数据库表”页面，减少重复选库步骤；
+    // 2. 选表弹窗顶部展示当前数据库并提供“切换数据库”按钮，可随时返回重选库并无缝切回选表；
+    // 3. 若在欢迎页（尚无会话）选库，用户确认后自动新建会话承接。
+    async function openDbSelectFlow() {
+        const currentConv = state.conversations[state.currentConversationId];
+        const currentDbId = currentConv && currentConv.dbId ? currentConv.dbId : null;
+        const { showDbChooseModal } = await import('./db-choose.js?v=temp');
+        showDbChooseModal(currentDbId, async (selectedDbId) => {
+            let targetConv = state.conversations[state.currentConversationId];
+            if (!targetConv) {
+                targetConv = await createNewConversation();
+            }
+            if (targetConv) {
+                targetConv.dbId = selectedDbId;
+                if (!selectedDbId) {
+                    targetConv.dbSelections = {};
+                    targetConv.dbSampleSelections = {};
+                }
+                await saveConversation(targetConv.id, targetConv);
+                await saveToLocalStorage();
+                updateAllDynamicUI();
+
+                // 选完库后且库有效，自动顺畅拉起选表弹窗
+                if (selectedDbId) {
+                    try {
+                        const { showTableChooseModal } = await import('./db-table-choose.js?v=temp');
+                        showTableChooseModal({ onSwitchDb: openDbSelectFlow });
+                    } catch (err) {
+                        console.error('打开选表弹窗失败:', err);
+                    }
+                }
+            }
+        });
+    }
+
     if (dom.chooseDbBtn) {
         dom.chooseDbBtn.onclick = async function () {
             const currentConv = state.conversations[state.currentConversationId];
             const currentDbId = currentConv && currentConv.dbId ? currentConv.dbId : null;
-            const { showDbChooseModal } = await import('./db-choose.js?v=temp');
-            showDbChooseModal(currentDbId, async (selectedDbId) => {
-                let targetConv = state.conversations[state.currentConversationId];
-                if (!targetConv) {
-                    targetConv = await createNewConversation();
-                }
-                if (targetConv) {
-                    targetConv.dbId = selectedDbId;
-                    if (!selectedDbId) {
-                        targetConv.dbSelections = {};
-                    }
-                    await saveConversation(targetConv.id, targetConv);
-                    await saveToLocalStorage();
-                    updateAllDynamicUI();
+            const hasValidDb = Boolean(currentDbId && state.dbConnections && state.dbConnections[currentDbId]);
+            const hasSelectedTables = Boolean(
+                hasValidDb &&
+                currentConv.dbSelections &&
+                Array.isArray(currentConv.dbSelections[currentDbId]) &&
+                currentConv.dbSelections[currentDbId].length > 0
+            );
 
-                    // 选完库后且库有效，自动顺畅拉起选表弹窗
-                    if (selectedDbId) {
-                        try {
-                            const { showTableChooseModal } = await import('./db-table-choose.js?v=temp');
-                            showTableChooseModal();
-                        } catch (err) {
-                            console.error('打开选表弹窗失败:', err);
-                        }
-                    }
+            // 之前已选过表：直接进入选表弹窗，顶部支持返回重新选库
+            if (hasSelectedTables) {
+                try {
+                    const { showTableChooseModal } = await import('./db-table-choose.js?v=temp');
+                    showTableChooseModal({ onSwitchDb: openDbSelectFlow });
+                    return;
+                } catch (err) {
+                    console.error('直接打开选表弹窗失败，回退至选库:', err);
                 }
-            });
+            }
+
+            await openDbSelectFlow();
         };
     }
 
@@ -828,11 +865,11 @@ export async function initialize() {
             const currentConv = state.conversations[state.currentConversationId];
             const currentDbId = currentConv && currentConv.dbId ? currentConv.dbId : null;
             if (!currentDbId) {
-                alert('请先选择数据库');
+                notify.warning('请先选择数据库');
                 return;
             }
             const { showTableChooseModal } = await import('./db-table-choose.js?v=temp');
-            showTableChooseModal();
+            showTableChooseModal({ onSwitchDb: openDbSelectFlow });
         };
     }
 
@@ -887,6 +924,7 @@ export async function initialize() {
 
     setupEventListeners();
     initModelSelectorEvents();
+    initReasoningEffortEvents();
 
     // 乌鸦：初始化工具箱
     toolsManager.init();
@@ -948,7 +986,12 @@ export async function initialize() {
     // 乌鸦：清空所有头像按钮事件绑定
     if (dom.clearAllAvatarsBtn) {
         dom.clearAllAvatarsBtn.addEventListener('click', async () => {
-            if (!confirm('确定要清空所有头像吗？此操作不可恢复，将删除数据库中的所有头像数据。')) {
+            if (!(await showConfirm({
+                title: '清空所有头像',
+                message: '确定要清空所有头像吗？此操作不可恢复，将删除数据库中的所有头像数据。',
+                confirmText: '清空',
+                danger: true
+            }))) {
                 return;
             }
 
@@ -999,11 +1042,11 @@ export async function initialize() {
                 // 重置用户头像UI
                 setupUserAvatarUI();
 
-                alert('所有头像已成功清空！');
+                notify.success('所有头像已成功清空！');
 
             } catch (error) {
                 console.error('清空头像失败:', error);
-                alert('清空头像时发生错误，请稍后重试。');
+                notify.error('清空头像时发生错误，请稍后重试。');
             } finally {
                 // 恢复按钮状态
                 dom.clearAllAvatarsBtn.textContent = originalText;
@@ -1100,7 +1143,7 @@ export async function handleFetchModels(apiUrl = null, apiKey = null, modelInput
     const fetchButton = apiUrl ? dom.apiEditFetchModelsBtn : dom.fetchModelsBtn;
 
     if (!url) {
-        alert('请先输入 API URL。');
+        notify.warning('请先输入 API URL。');
         return;
     }
 
@@ -1148,7 +1191,7 @@ export async function handleFetchModels(apiUrl = null, apiKey = null, modelInput
         dom.modelListModal.classList.add('visible');
 
     } catch (error) {
-        alert(`获取模型列表失败: ${error.message}`);
+        notify.error(`获取模型列表失败: ${error.message}`, 5000);
     } finally {
         fetchButton.textContent = originalButtonText;
         fetchButton.disabled = false;

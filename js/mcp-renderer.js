@@ -9,6 +9,7 @@ import { DEFAULT_TOOLS } from './mcp-tools-registry.js?v=temp';
 import { processTemplate, preprocessApiData } from './mcp-template-engine.js?v=temp';
 import { jsonToMarkdownTable } from './utils.js?v=temp';
 import { scrollManager } from './scroll-manager.js?v=temp';
+import { notify } from './ui-updater.js?v=temp';
 
 /**
  * 乌鸦：安全的DOM替换工具函数
@@ -437,11 +438,11 @@ function initializeMCPResultInteraction(toolBlock) {
                         setTimeout(() => { button.textContent = originalText; }, 2000);
                     } else {
                         console.error('乌鸦：降级复制命令执行失败。');
-                        alert('复制失败，您的浏览器可能不支持此操作。');
+                        notify.error('复制失败，您的浏览器可能不支持此操作。');
                     }
                 } catch (err) {
                     console.error('乌鸦：降级复制方案执行时发生异常:', err);
-                    alert('复制时发生错误，请手动复制。');
+                    notify.error('复制时发生错误，请手动复制。');
                 } finally {
                     // 乌鸦：无论成功与否，都从DOM中移除临时输入框
                     document.body.removeChild(textArea);

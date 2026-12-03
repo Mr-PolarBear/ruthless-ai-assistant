@@ -25,6 +25,7 @@ import {
     normalizeHideSummaryConfig
 } from '../summary-manager.js?v=temp';
 import { openSummaryCondenseModal } from './summary-condense-modal.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let confirmCallback = null;
 let currentConvId = null;
@@ -225,10 +226,10 @@ function getModeTransitionInfo(config, targetMode) {
 /**
  * 处理选择1：放开所有楼层隐藏（全量重构）
  */
-function handleUnhideAllFloors() {
+async function handleUnhideAllFloors() {
     if (!currentConvId || !Array.isArray(currentActiveBranch)) return;
 
-    if (!confirm('确定要放开当前分支的所有隐藏楼层吗？\n\n放开后所有楼层将变为可见状态并全量参与本次总结重构。\n⚠️ 提示：楼层越多消耗 Token 与 API 费用越大，请按需选择。')) {
+    if (!await showConfirm({ title: '放开全部隐藏楼层', message: '确定要放开当前分支的所有隐藏楼层吗？\n\n放开后所有楼层将变为可见状态并全量参与本次总结重构。\n⚠️ 提示：楼层越多消耗 Token 与 API 费用越大，请按需选择。', confirmText: '全部放开', danger: false })) {
         return;
     }
 
@@ -572,10 +573,10 @@ export function setupSummaryExecutionModalEvents() {
     }
 
     if (proceedHideBtn) {
-        proceedHideBtn.addEventListener('click', () => {
+        proceedHideBtn.addEventListener('click', async () => {
             if (isWarningActive) {
                 const modeLabel = getMemoryModeLabel(currentHideConfig?.memoryMode || 'recursive');
-                if (!confirm(`【严重警示】当前【${modeLabel}】内容为空，且有历史楼层已被隐藏。\n若直接总结，被隐藏的历史事实将无法进入当前记忆，导致长期记忆永久断层！\n\n确定仍要执意直接总结吗？（强烈推荐先点击【前往精炼与重构】进行转换）`)) {
+                if (!await showConfirm({ title: '记忆断层警示', message: `【严重警示】当前【${modeLabel}】内容为空，且有历史楼层已被隐藏。\n若直接总结，被隐藏的历史事实将无法进入当前记忆，导致长期记忆永久断层！\n\n确定仍要执意直接总结吗？（强烈推荐先点击【前往精炼与重构】进行转换）`, confirmText: '仍要直接总结', cancelText: '返回', danger: true })) {
                     return;
                 }
             }
@@ -588,10 +589,10 @@ export function setupSummaryExecutionModalEvents() {
     }
 
     if (proceedNoHideBtn) {
-        proceedNoHideBtn.addEventListener('click', () => {
+        proceedNoHideBtn.addEventListener('click', async () => {
             if (isWarningActive) {
                 const modeLabel = getMemoryModeLabel(currentHideConfig?.memoryMode || 'recursive');
-                if (!confirm(`【严重警示】当前【${modeLabel}】内容为空，且有历史楼层已被隐藏。\n若直接总结，被隐藏的历史事实将无法进入当前记忆，导致长期记忆永久断层！\n\n确定仍要执意直接总结吗？（强烈推荐先点击【前往精炼与重构】进行转换）`)) {
+                if (!await showConfirm({ title: '记忆断层警示', message: `【严重警示】当前【${modeLabel}】内容为空，且有历史楼层已被隐藏。\n若直接总结，被隐藏的历史事实将无法进入当前记忆，导致长期记忆永久断层！\n\n确定仍要执意直接总结吗？（强烈推荐先点击【前往精炼与重构】进行转换）`, confirmText: '仍要直接总结', cancelText: '返回', danger: true })) {
                     return;
                 }
             }

@@ -13,6 +13,7 @@ import { state } from '../state.js?v=temp';
 import { saveConversation, deleteConversation, getConversation } from '../db.js?v=temp';
 import { draftManager } from './draft-manager.js?v=temp';
 import { notify } from '../ui-updater.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 export const TEN_DAYS_MS = 10 * 24 * 60 * 60 * 1000; // 864,000,000 毫秒
 
@@ -248,8 +249,14 @@ class TrashManager {
             return 0;
         }
 
-        if (!silent && typeof confirm === 'function') {
-            if (!confirm(`确定要彻底清空回收站吗？\n\n共 ${trashConvs.length} 个已删除会话将被永久抹除，该操作绝对不可撤销！`)) {
+        if (!silent) {
+            const confirmed = await showConfirm({
+                title: '清空回收站',
+                message: `确定要彻底清空回收站吗？\n\n共 ${trashConvs.length} 个已删除会话将被永久抹除，该操作绝对不可撤销！`,
+                confirmText: '清空',
+                danger: true
+            });
+            if (!confirmed) {
                 return 0;
             }
         }

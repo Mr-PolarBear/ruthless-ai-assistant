@@ -9,6 +9,12 @@ import {openDB, DB_CONNECTIONS_STORE} from './db.js?v=temp';
 import {DraggableList} from './draggable-list.js?v=temp';
 import {saveAppSettings} from './utils.js?v=temp'; // 乌鸦：导入保存设置函数
 import {notify} from './ui-updater.js?v=temp';
+import { showAlert } from './modals/app-dialog.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
+import { openDbExportModal, openDbImportModal } from './db-import-export.js?v=temp';
+
+/** 当前表单支持的数据库类型白名单（后端透传 type 字段） */
+export const SUPPORTED_DB_TYPES = ['mysql', 'gaussdb', 'tdsql'];
 
 // 乌鸦：数据库连接拖拽实例
 let databaseConnectionDragInstance = null;
@@ -113,7 +119,7 @@ async function migrateFromLocalStorage() {
 /**
  * 保存数据库连接配置到IndexedDB
  */
-async function saveDatabaseConnections() {
+export async function saveDatabaseConnections() {
     try {
         const db = await openDB();
 
@@ -169,6 +175,11 @@ function bindDatabaseEvents() {
     // 密码显示/隐藏按钮
     dom.dbTogglePasswordBtn.addEventListener('click', togglePasswordVisibility);
 
+    // 切换数据库类型时，仅在高斯 (GaussDB) 下显示 Schema 输入框
+    if (dom.dbTypeSelector) {
+        dom.dbTypeSelector.addEventListener('change', updateSchemaFieldVisibility);
+    }
+
     // 乌鸦：全局数据库设置事件
     if (dom.saveGlobalDbSettingsBtn) {
         dom.saveGlobalDbSettingsBtn.addEventListener('click', saveGlobalDbSettings);
@@ -178,6 +189,16 @@ function bindDatabaseEvents() {
         dom.resetGlobalDbUrlBtn.addEventListener('click', () => {
             if (dom.globalDbTableUrlInput) dom.globalDbTableUrlInput.value = '';
         });
+    }
+
+    // 独立导出/导入数据库连接配置入口
+    const exportBtn = document.getElementById('export-db-connections-btn');
+    if (exportBtn) {
+        exportBtn.addEventListener('click', () => openDbExportModal());
+    }
+    const importBtn = document.getElementById('import-db-connections-btn');
+    if (importBtn) {
+        importBtn.addEventListener('click', () => openDbImportModal());
     }
 }
 
@@ -194,18 +215,10 @@ async function saveGlobalDbSettings() {
     
     try {
         saveAppSettings(); 
-        if (typeof notify !== 'undefined' && notify.success) {
-            notify.success('全局数据库接口设置已保存');
-        } else {
-            alert('全局数据库接口设置已保存');
-        }
+        notify.success('全局数据库接口设置已保存');
     } catch (error) {
         console.error('保存全局设置失败:', error);
-        if (typeof notify !== 'undefined' && notify.error) {
-            notify.error('保存全局设置失败');
-        } else {
-            alert('保存全局设置失败');
-        }
+        notify.error('保存全局设置失败');
     }
 }
 
@@ -226,9 +239,27 @@ function togglePasswordVisibility() {
 }
 
 /**
+ * 清理下拉框中为兼容历史旧类型而临时插入的选项
+ */
+function clearLegacyDbTypeOption() {
+    if (!dom.dbTypeSelector) return;
+    dom.dbTypeSelector.querySelectorAll('option[data-legacy-option="true"]').forEach(opt => opt.remove());
+}
+
+/**
+ * 根据当前选中的数据库类型控制 Schema 字段显隐（仅 gaussdb 显示）
+ */
+function updateSchemaFieldVisibility() {
+    const field = dom.dbSchemaField || document.getElementById('db-schema-field');
+    if (!field || !dom.dbTypeSelector) return;
+    field.style.display = dom.dbTypeSelector.value === 'gaussdb' ? '' : 'none';
+}
+
+/**
  * 重置数据库连接表单
  */
 function resetDbForm() {
+    clearLegacyDbTypeOption();
     dom.dbFormTitle.textContent = '添加新数据库连接';
     dom.dbIdInput.value = '';
     dom.dbNameInput.value = '';
@@ -236,10 +267,12 @@ function resetDbForm() {
     dom.dbHostInput.value = '';
     dom.dbPortInput.value = '';
     dom.dbDatabaseInput.value = '';
+    if (dom.dbSchemaInput) dom.dbSchemaInput.value = '';
     dom.dbUsernameInput.value = '';
     dom.dbPasswordInput.value = '';
     // dom.dbEnabledToggle.checked = true; // 已移除启用开关
     dom.dbCancelBtn.style.display = 'none';
+    updateSchemaFieldVisibility();
 }
 
 /**
@@ -252,6 +285,9 @@ async function saveDbConnection() {
     const host = dom.dbHostInput.value.trim();
     const port = dom.dbPortInput.value.trim();
     const database = dom.dbDatabaseInput.value.trim();
+    // 高斯数据库支持自定义 schema，留空时默认使用 public；其他数据库不存 schema
+    const rawSchema = dom.dbSchemaInput ? dom.dbSchemaInput.value.trim() : '';
+    const schema = type === 'gaussdb' ? (rawSchema || 'public') : '';
     const username = dom.dbUsernameInput.value.trim();
     const password = dom.dbPasswordInput.value;
     // const enabled = dom.dbEnabledToggle.checked; // 已移除启用开关
@@ -259,12 +295,12 @@ async function saveDbConnection() {
 
     // 简单验证
     if (!name) {
-        alert('请输入连接名称');
+        notify.warning('请输入连接名称');
         return;
     }
 
     if (!host) {
-        alert('请输入主机地址');
+        notify.warning('请输入主机地址');
         return;
     }
 
@@ -288,6 +324,7 @@ async function saveDbConnection() {
         host,
         port,
         database,
+        schema,
         username,
         password,
         enabled,
@@ -309,14 +346,14 @@ async function saveDbConnection() {
         formSection.style.display = 'none';
     } catch (error) {
         console.error('保存数据库连接失败:', error);
-        alert('保存数据库连接失败，请重试');
+        notify.error('保存数据库连接失败，请重试');
     }
 }
 
 /**
  * 渲染数据库连接列表
  */
-function renderDatabaseConnections() {
+export function renderDatabaseConnections() {
     const listContainer = dom.databaseConnectionList;
     listContainer.innerHTML = '';
 
@@ -337,7 +374,6 @@ function renderDatabaseConnections() {
             <th>名称</th>
             <th>类型</th>
             <th>主机</th>
-            <!--<th>状态</th>-->
             <th>操作</th>
         </tr>
     `;
@@ -346,8 +382,7 @@ function renderDatabaseConnections() {
     // 表格内容
     const tbody = document.createElement('tbody');
 
-    // 按名称排序
-    // 乌鸦：改为按sort字段排序，确保每个连接都有sort值
+    // 按 sort 字段排序，确保每个连接都有 sort 值
     const sortedConnections = Object.values(state.dbConnections)
         .map(conn => {
             if (typeof conn.sort !== 'number') {
@@ -357,53 +392,62 @@ function renderDatabaseConnections() {
         })
         .sort((a, b) => (a.sort || 0) - (b.sort || 0));
 
+    // — 为什么这么写 —
+    // 1. 支持外部 JSON 导入数据库连接后，name / host / port 均可能来自外部不可信输入；
+    // 2. 使用 textContent 创建单元格并直接绑定事件回调，彻底避免 innerHTML 拼接导致的 XSS 风险。
     for (const conn of sortedConnections) {
         const tr = document.createElement('tr');
-        tr.draggable = true; // 乌鸦：为数据库连接列表添加拖拽功能
-        tr.dataset.id = conn.id; // 乌鸦：添加data-id属性用于拖拽识别
-        tr.innerHTML = `
-            <td>${conn.name}</td>
-            <td>${getDbTypeName(conn.type)}</td>
-            <td>${conn.host}${conn.port ? ':' + conn.port : ''}</td>
-            <!--<td>${conn.enabled ? '<span class=\"status-enabled\">启用</span>' : '<span class=\"status-disabled\">禁用</span>'}</td>-->
-            <td class="settings-table-actions action-btn-group" style="display:flex;gap:4px;align-items:center;">
-                <button class="action-btn edit db-edit-btn" data-id="${conn.id}" title="编辑">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-                </button>
-                <button class="action-btn copy db-copy-btn" data-id="${conn.id}" title="复制">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>
-                </button>
-                <button class="action-btn delete db-delete-btn" data-id="${conn.id}" title="删除">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>
-                </button>
-            </td>
-        `;
+        tr.draggable = true;
+        tr.dataset.id = conn.id;
+
+        const nameTd = document.createElement('td');
+        nameTd.textContent = conn.name || '';
+        tr.appendChild(nameTd);
+
+        const typeTd = document.createElement('td');
+        typeTd.textContent = getDbTypeName(conn.type);
+        tr.appendChild(typeTd);
+
+        const hostTd = document.createElement('td');
+        hostTd.textContent = `${conn.host || ''}${conn.port ? ':' + conn.port : ''}`;
+        tr.appendChild(hostTd);
+
+        const actionsTd = document.createElement('td');
+        actionsTd.className = 'settings-table-actions action-btn-group';
+        actionsTd.style.cssText = 'display:flex;gap:4px;align-items:center;';
+
+        const editBtn = document.createElement('button');
+        editBtn.className = 'action-btn edit db-edit-btn';
+        editBtn.type = 'button';
+        editBtn.title = '编辑';
+        editBtn.dataset.id = conn.id;
+        editBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>';
+        editBtn.addEventListener('click', () => editDbConnection(conn.id));
+
+        const copyBtn = document.createElement('button');
+        copyBtn.className = 'action-btn copy db-copy-btn';
+        copyBtn.type = 'button';
+        copyBtn.title = '复制';
+        copyBtn.dataset.id = conn.id;
+        copyBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>';
+        copyBtn.addEventListener('click', () => copyDbConnection(conn.id));
+
+        const deleteBtn = document.createElement('button');
+        deleteBtn.className = 'action-btn delete db-delete-btn';
+        deleteBtn.type = 'button';
+        deleteBtn.title = '删除';
+        deleteBtn.dataset.id = conn.id;
+        deleteBtn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>';
+        deleteBtn.addEventListener('click', () => deleteDbConnection(conn.id));
+
+        actionsTd.append(editBtn, copyBtn, deleteBtn);
+        tr.appendChild(actionsTd);
         tbody.appendChild(tr);
     }
 
     table.appendChild(tbody);
     listContainer.appendChild(table);
 
-    // 绑定编辑和删除按钮事件
-    // 绑定编辑和删除按钮事件
-    listContainer.querySelectorAll('.db-edit-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            editDbConnection(btn.dataset.id);
-        });
-    });
-
-    listContainer.querySelectorAll('.db-copy-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            copyDbConnection(btn.dataset.id);
-        });
-    });
-
-    listContainer.querySelectorAll('.db-delete-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            deleteDbConnection(btn.dataset.id);
-        });
-    });
-    
     // 乌鸦：为数据库连接列表添加拖拽功能
     setupDatabaseConnectionDrag(tbody);
 }
@@ -413,16 +457,19 @@ function renderDatabaseConnections() {
  * @param {string} type 数据库类型编码
  * @returns {string} 数据库类型中文名称
  */
-function getDbTypeName(type) {
+export function getDbTypeName(type) {
     const typeMap = {
         'mysql': 'MySQL',
-        'postgresql': 'PostgreSQL',
-        'mongodb': 'MongoDB',
-        'sqlserver': 'SQL Server',
-        'oracle': 'Oracle',
-        'sqlite': 'SQLite'
+        'gaussdb': '高斯 (GaussDB)',
+        'tdsql': 'TDSQL',
+        // 兼容历史旧配置或旧版全量备份恢复的数据
+        'postgresql': 'PostgreSQL (旧)',
+        'mongodb': 'MongoDB (旧)',
+        'sqlserver': 'SQL Server (旧)',
+        'oracle': 'Oracle (旧)',
+        'sqlite': 'SQLite (旧)'
     };
-    return typeMap[type] || type;
+    return typeMap[type] || type || '未知类型';
 }
 
 /**
@@ -433,19 +480,36 @@ function editDbConnection(id) {
     const conn = state.dbConnections[id];
     if (!conn) return;
 
+    clearLegacyDbTypeOption();
+
     // 设置表单标题
     dom.dbFormTitle.textContent = `编辑数据库连接: ${conn.name}`;
 
     // 填充表单
     dom.dbIdInput.value = conn.id;
     dom.dbNameInput.value = conn.name;
-    dom.dbTypeSelector.value = conn.type;
+
+    // 兼容历史旧类型：避免原生 select 匹配不到旧 value 时静默置空
+    if (conn.type && !SUPPORTED_DB_TYPES.includes(conn.type)) {
+        const legacyOpt = document.createElement('option');
+        legacyOpt.value = conn.type;
+        legacyOpt.textContent = `${getDbTypeName(conn.type)}（请改选新类型）`;
+        legacyOpt.dataset.legacyOption = 'true';
+        dom.dbTypeSelector.appendChild(legacyOpt);
+        notify.info(`连接“${conn.name}”为历史旧类型，建议改选为 MySQL / 高斯 / TDSQL`);
+    }
+    dom.dbTypeSelector.value = conn.type || 'mysql';
+
     dom.dbHostInput.value = conn.host;
     dom.dbPortInput.value = conn.port;
     dom.dbDatabaseInput.value = conn.database;
+    if (dom.dbSchemaInput) {
+        dom.dbSchemaInput.value = conn.type === 'gaussdb' ? (conn.schema || '') : '';
+    }
     dom.dbUsernameInput.value = conn.username;
     dom.dbPasswordInput.value = conn.password;
     // dom.dbEnabledToggle.checked = conn.enabled; // 已移除启用开关
+    updateSchemaFieldVisibility();
 
     // 显示取消按钮
     dom.dbCancelBtn.style.display = 'inline-block';
@@ -463,7 +527,7 @@ function editDbConnection(id) {
  * @param {string} id 数据库连接ID
  */
 async function deleteDbConnection(id) {
-    if (!confirm('确定要删除此数据库连接吗？此操作不可撤销。')) return;
+    if (!await showConfirm({ title: '删除数据库连接', message: '确定要删除此数据库连接吗？此操作不可撤销。', confirmText: '删除', danger: true })) return;
 
     // 1. 从 state 中删除数据库连接配置
     delete state.dbConnections[id];
@@ -474,6 +538,9 @@ async function deleteDbConnection(id) {
         if (conv.dbSelections && conv.dbSelections[id]) {
             delete conv.dbSelections[id];
             console.log(`已清理会话 ${convId} 中与数据库 ${id} 相关的表选择数据。`);
+        }
+        if (conv.dbSampleSelections && conv.dbSampleSelections[id]) {
+            delete conv.dbSampleSelections[id];
         }
         // 同时，如果当前会话正使用这个数据库，则清空选择
         if (conv.dbId === id) {
@@ -496,7 +563,7 @@ async function deleteDbConnection(id) {
 
     } catch (error) {
         console.error('删除数据库连接失败:', error);
-        alert('删除数据库连接失败，请重试');
+        notify.error('删除数据库连接失败，请重试');
     }
 }
 
@@ -508,17 +575,21 @@ function testDbConnection() {
     const host = dom.dbHostInput.value.trim();
     const port = dom.dbPortInput.value.trim();
     const database = dom.dbDatabaseInput.value.trim();
+    // 高斯数据库支持自定义 schema，留空时默认使用 public；其他数据库不存 schema
+    const rawSchema = dom.dbSchemaInput ? dom.dbSchemaInput.value.trim() : '';
+    const schema = type === 'gaussdb' ? (rawSchema || 'public') : '';
     const username = dom.dbUsernameInput.value.trim();
 
     // 简单验证
     if (!host) {
-        alert('请输入主机地址');
+        notify.warning('请输入主机地址');
         return;
     }
 
     // 在真实环境中，这里应该发送请求到后端进行实际的数据库连接测试
     // 这里仅做模拟演示
-    alert(`模拟测试连接: ${type}://${username}@${host}:${port}/${database}\n\n由于安全限制，浏览器无法直接连接数据库。实际应用中，此功能应通过后端API实现。`);
+    const schemaHint = schema ? `?schema=${schema}` : '';
+    showAlert({ title: '模拟测试连接', message: `模拟测试连接: ${type}://${username}@${host}:${port}/${database}${schemaHint}\n\n由于安全限制，浏览器无法直接连接数据库。实际应用中，此功能应通过后端API实现。`, type: 'info' });
 }
 
 /**
@@ -529,7 +600,7 @@ async function copyDbConnection(id) {
     const conn = state.dbConnections[id];
     if (!conn) return;
 
-    if (confirm(`您确定要复制 "${conn.name}" 这个连接吗？`)) {
+    if (await showConfirm({ title: '复制数据库连接', message: `您确定要复制 "${conn.name}" 这个连接吗？`, confirmText: '复制', danger: false })) {
         // 创建新ID
         const newId = `db_copy_${Date.now()}`;
         
@@ -556,7 +627,7 @@ async function copyDbConnection(id) {
             renderDatabaseConnections();
         } catch (error) {
             console.error('复制数据库连接失败:', error);
-            alert('复制数据库连接失败，请重试');
+            notify.error('复制数据库连接失败，请重试');
         }
     }
 }
@@ -600,7 +671,7 @@ function setupDatabaseConnectionDrag(tbody) {
                 renderDatabaseConnections();
             }).catch(error => {
                 console.error('保存数据库连接顺序失败:', error);
-                alert('保存数据库连接顺序失败，请重试');
+                notify.error('保存数据库连接顺序失败，请重试');
             });
         }
     });

@@ -6,6 +6,10 @@
 import { scrollToBottom } from '../ui-updater.js?v=temp';
 // 乌鸦：导入滚动管理器，避免跳转后被强制拉到底部
 import { scrollManager } from '../scroll-manager.js?v=temp';
+import { countTokens } from '../services/token-stats.js?v=temp';
+
+/** 流式输出期间更新思考区 Token 估算的节流间隔（ms），避免上万字思考每个分片都重算 */
+const REASONING_TOKEN_UPDATE_INTERVAL_MS = 500;
 
 /**
  * 来源标注文案映射
@@ -22,8 +26,9 @@ const SOURCE_LABELS = {
  * @param {boolean} isStreaming - 是否正在流式输出
  * @param {boolean} isThinkingComplete - 思考内容是否已完成（标签已闭合）
  * @param {HTMLElement} [targetParent=null] - 乌鸦：新增可选参数，指定插入的目标父容器。如果不传，默认根据 messageBubble 的结构自动查找。
+ * @param {object} [options={}] - 可选配置：{ reasoningTokens?: number|null, isEstimated?: boolean }
  */
-export function updateReasoningContainer(messageBubble, reasoningParts, isStreaming = false, isThinkingComplete = true, targetParent = null) {
+export function updateReasoningContainer(messageBubble, reasoningParts, isStreaming = false, isThinkingComplete = true, targetParent = null, options = {}) {
     // 乌鸦：【核心修复】放宽检查条件。只要 messageBubble 或 targetParent 存在其一即可。
     if ((!messageBubble && !targetParent) || !reasoningParts || reasoningParts.length === 0) return;
 
@@ -47,6 +52,7 @@ export function updateReasoningContainer(messageBubble, reasoningParts, isStream
                     </svg>
                 </div>
                 <span class="reasoning-header-title">思考过程</span>
+                <span class="reasoning-header-tokens"></span>
                 <span class="reasoning-header-badge">点击展开/收起</span>
             </div>
             <div class="reasoning-body"></div>
@@ -69,6 +75,18 @@ export function updateReasoningContainer(messageBubble, reasoningParts, isStream
             container.classList.remove('expanded');
             container.dataset.userToggled = 'true';
         });
+
+        // — 为什么这么写 —
+        // 思考区改为限高内部滚动后，流式输出的新内容会落在可视区下方，需要自动贴底跟随；
+        // 监听用户在思考区内的滚动：上翻查看前文时锁定（停止跟随），滚回底部时解锁恢复跟随。
+        // 程序自动贴底也会触发 scroll 事件，且事件异步派发时内容可能已继续增长，
+        // 所以用"scrollTop 是否等于上次自动贴底位置"识别程序滚动，避免误判为用户上翻而错误锁定。
+        const scrollBodyEl = container.querySelector('.reasoning-body');
+        scrollBodyEl.addEventListener('scroll', () => {
+            const lastAutoTop = Number(scrollBodyEl.dataset.autoScrollTop);
+            if (!Number.isNaN(lastAutoTop) && Math.abs(scrollBodyEl.scrollTop - lastAutoTop) <= 1) return;
+            container.dataset.innerScrollLocked = isReasoningBodyNearBottom(scrollBodyEl) ? 'false' : 'true';
+        }, { passive: true });
 
         // 插入逻辑
         if (targetParent) {
@@ -117,6 +135,9 @@ export function updateReasoningContainer(messageBubble, reasoningParts, isStream
             }
         }
     }
+
+    // 更新思考内容 Token 数（流式期间节流估算，结束或显式传入时立即刷新精准值）
+    updateReasoningHeaderTokens(container, reasoningParts, isStreaming, isThinkingComplete, options, isNewContainer);
 
     // 更新段落数量标注
     const badge = container.querySelector('.reasoning-header-badge');
@@ -254,6 +275,15 @@ export function updateReasoningContainer(messageBubble, reasoningParts, isStream
         }
     }
 
+    // 流式期间：思考区处于展开态且用户未在区内上翻时，内部滚动自动贴底跟随最新思考内容
+    if (isStreaming && container.classList.contains('expanded') && container.dataset.innerScrollLocked !== 'true') {
+        const followBodyEl = container.querySelector('.reasoning-body');
+        if (followBodyEl) {
+            followBodyEl.scrollTop = followBodyEl.scrollHeight;
+            followBodyEl.dataset.autoScrollTop = String(followBodyEl.scrollTop);
+        }
+    }
+
     // 乌鸦：流式输出时统一由 smartScrollToBottom 内部决策，不再外部双重门控
     if (isStreaming) {
         scrollManager.smartScrollToBottom(wasAtBottom);
@@ -282,4 +312,77 @@ export function updateReasoningPartContent(messageBubble, latestContent, partInd
             .replace(/>/g, '&gt;')
             .replace(/\n/g, '<br>');
     }
+}
+
+
+/** 思考区内部滚动"贴底"判定阈值（px），与外层聊天区的 10px 判定保持同一量级 */
+const INNER_SCROLL_FOLLOW_THRESHOLD = 16;
+
+/**
+ * 判断思考区内部滚动是否处于底部附近
+ * @param {HTMLElement} bodyEl - .reasoning-body 元素
+ * @returns {boolean} 距底部不超过阈值时返回 true
+ */
+function isReasoningBodyNearBottom(bodyEl) {
+    return bodyEl.scrollHeight - bodyEl.scrollTop - bodyEl.clientHeight <= INNER_SCROLL_FOLLOW_THRESHOLD;
+}
+
+/**
+ * 更新思考区标题旁的思考 Token 数展示
+ * 流式输出阶段做 500ms 节流避免高频重算大段文本；结束或传入官方值时立即更新
+ * @param {HTMLElement} container - .reasoning-container 容器
+ * @param {Array<{content: string}>} reasoningParts - 思考段落数组
+ * @param {boolean} isStreaming - 是否处于流式输出中
+ * @param {boolean} isThinkingComplete - 思考内容是否已结束
+ * @param {object} options - { reasoningTokens?: number|null, isEstimated?: boolean }
+ * @param {boolean} isNewContainer - 是否首次创建容器
+ */
+function updateReasoningHeaderTokens(container, reasoningParts, isStreaming, isThinkingComplete, options = {}, isNewContainer = false) {
+    let tokenEl = container.querySelector('.reasoning-header-tokens');
+    if (!tokenEl) {
+        const titleEl = container.querySelector('.reasoning-header-title');
+        if (!titleEl) return;
+        tokenEl = document.createElement('span');
+        tokenEl.className = 'reasoning-header-tokens';
+        titleEl.insertAdjacentElement('afterend', tokenEl);
+    }
+
+    const hasExplicitTokens = typeof options?.reasoningTokens === 'number'
+        && Number.isFinite(options.reasoningTokens)
+        && options.reasoningTokens > 0;
+
+    const now = Date.now();
+    const lastUpdateAt = Number(container.dataset.lastTokenUpdateAt) || 0;
+    const shouldUpdate = !isStreaming
+        || isThinkingComplete
+        || isNewContainer
+        || !tokenEl.textContent
+        || hasExplicitTokens
+        || (now - lastUpdateAt >= REASONING_TOKEN_UPDATE_INTERVAL_MS);
+
+    if (!shouldUpdate) return;
+
+    let tokenVal = 0;
+    let isEstimated = true;
+    if (hasExplicitTokens) {
+        tokenVal = Math.round(options.reasoningTokens);
+        isEstimated = options.isEstimated !== false;
+    } else {
+        const combinedText = reasoningParts.map(p => p?.content || '').filter(Boolean).join('\n');
+        tokenVal = countTokens(combinedText);
+        isEstimated = true;
+    }
+
+    container.dataset.lastTokenUpdateAt = String(now);
+
+    if (tokenVal <= 0) {
+        tokenEl.textContent = '';
+        tokenEl.removeAttribute('title');
+        return;
+    }
+
+    tokenEl.textContent = isEstimated ? `· ~${tokenVal} tokens` : `· ${tokenVal} tokens`;
+    tokenEl.title = isEstimated
+        ? `思考过程约 ${tokenVal} tokens（本地估算）`
+        : `思考过程 ${tokenVal} tokens`;
 }

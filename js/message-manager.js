@@ -10,6 +10,7 @@ import {openMessageEditModal} from './modals.js?v=temp';
 import {regexPatterns} from './regex.js?v=temp';
 import {notify} from './ui-updater.js?v=temp';
 import {exportSingleMessageToWord, exportSingleMessageToExcel, cleanThinkingFromText} from './services/single-message-exporter.js?v=temp';
+import {splitAssistantTokens} from './services/token-stats.js?v=temp';
 
 // ===== NEW: Copy Menu Logic =====
 
@@ -455,13 +456,15 @@ export function addOrUpdateMessageFooter(bubble, message) {
 
         statsStr = `<div class="message-stats"><span>${charCount} 字符</span><span>${tokenCount} tokens</span></div>`;
     } else {
-        const rawContent = message.content || '';
-        const mainText = removeThinkingTagsRegex(rawContent);
-        const mainCharCount = mainText.length;
-
-        const tokenCount = (message.stats && message.stats.tokenCount !== undefined)
-            ? message.stats.tokenCount
-            : countTokens(rawContent);
+        // — 为什么这么写 —
+        // 页脚只展示纯正文字符数与纯正文 tokens，避免把思考过程混入正文；
+        // 若消息包含思考过程，在 tokens 徽章的 title 中补充完整拆解明细，同时保留含思考总输出计算的 t/s 速率。
+        const split = splitAssistantTokens(message);
+        const mainCharCount = split.mainChars;
+        const mainTokenCount = split.mainTokens;
+        const tokenTitleAttr = split.hasThinking
+            ? ` title="总输出 ${split.totalTokens} tokens = 正文 ${split.mainTokens} + 思考 ${split.thinkTokens}"`
+            : '';
 
         let tpsStr = '';
         let durationDisplay = '';
@@ -482,7 +485,7 @@ export function addOrUpdateMessageFooter(bubble, message) {
             }
         }
 
-        statsStr = `<div class="message-stats"><span>${mainCharCount} 正文字符</span><span>${tokenCount} tokens</span>${tpsStr}${durationDisplay}</div>`;
+        statsStr = `<div class="message-stats"><span>${mainCharCount} 正文字符</span><span${tokenTitleAttr}>${mainTokenCount} tokens</span>${tpsStr}${durationDisplay}</div>`;
     }
 
     let versionBadgeHtml = '';

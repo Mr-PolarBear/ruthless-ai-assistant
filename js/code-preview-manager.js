@@ -744,8 +744,7 @@ class CodePreviewManager {
         if (!primary || !secondary) return;
 
         const elementsToMove = [
-            'api-selector',
-            'model-selector',
+            'reasoning-effort-selector',
             'choose-db-btn',
             'choose-table-btn',
             'attachment-btn',

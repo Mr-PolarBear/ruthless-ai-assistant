@@ -15,6 +15,7 @@ import { countTokens, saveToLocalStorage, extractThinkingFromContent } from '../
 import { notify } from '../ui-updater.js?v=temp';
 import { saveConversation } from '../db.js?v=temp';
 import { getHideSummaryForConversation, setHideSummaryForConversation } from '../main.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 import {
     normalizeHideSummaryConfig,
     formatSummaryListToText,
@@ -290,11 +291,11 @@ export function openSummaryCondenseModal(options = {}) {
 /**
  * 关闭二次浓缩弹窗
  */
-export function closeSummaryCondenseModal() {
+export async function closeSummaryCondenseModal() {
     if (!dom.summaryCondenseModal) return;
 
     if (isCondensing && condenseAbortController) {
-        if (!confirm('正在进行二次浓缩提炼，确定要停止并关闭窗口吗？')) {
+        if (!await showConfirm({ title: '停止精炼', message: '正在进行二次浓缩提炼，确定要停止并关闭窗口吗？', confirmText: '停止并关闭', cancelText: '继续精炼', danger: true })) {
             return;
         }
         condenseAbortController.abort();
@@ -579,21 +580,21 @@ export function initSummaryCondenseModal() {
     const pills = document.querySelectorAll('.condense-strategy-pill');
     pills.forEach(pill => {
             if (pill.id === 'condense-reset-prompt-btn') {
-                pill.addEventListener('click', () => {
+                pill.addEventListener('click', async () => {
                     const defaultPrompt = getDefaultCondensePrompt(currentMemoryMode, currentStrategy);
                     const currentPrompt = dom.summaryCondensePrompt ? dom.summaryCondensePrompt.value.trim() : '';
                     if (currentPrompt === defaultPrompt.trim()) {
                         notify.info('当前已是该策略官方默认提示词，无需还原');
                         return;
                     }
-                    if (!confirm('确定要还原为当前策略的官方默认提示词吗？\n当前已编辑的提炼要求将被覆盖。')) {
+                    if (!await showConfirm({ title: '还原默认提示词', message: '确定要还原为当前策略的官方默认提示词吗？\n当前已编辑的提炼要求将被覆盖。', confirmText: '还原', danger: true })) {
                         return;
                     }
                     applyStrategy(currentStrategy, true);
                     notify.success('已还原当前策略的官方默认提示词');
                 });
             } else {
-                pill.addEventListener('click', () => {
+                pill.addEventListener('click', async () => {
                     const targetStrategy = pill.dataset.strategy;
                     if (!targetStrategy || targetStrategy === currentStrategy) return;
 
@@ -602,7 +603,7 @@ export function initSummaryCondenseModal() {
 
                     // 若用户已自定义修改了提示词，切换策略前进行确认防误触
                     if (currentPrompt && currentPrompt !== defaultPromptOld.trim()) {
-                        if (!confirm('检测到您已自定义修改了提示词，切换策略将应用新的默认提示词，是否确认切换？')) {
+                        if (!await showConfirm({ title: '切换精炼策略', message: '检测到您已自定义修改了提示词，切换策略将应用新的默认提示词，是否确认切换？', confirmText: '切换策略', danger: true })) {
                             return;
                         }
                     }

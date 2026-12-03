@@ -16,6 +16,7 @@ import { DraggableList } from '../draggable-list.js?v=temp';
 import { initPersonaBatchDelete, isPersonaBatchMode, togglePersonaSelection } from '../persona-batch-delete.js?v=temp';
 import { importPresetPersonas } from '../preset-personas.js?v=temp';
 import { notify } from '../ui-updater.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let lastPersonaCopyTime = 0;
 let personaDragInstance = null;
@@ -90,7 +91,7 @@ export function setupPersonaEvents() {
                     openPersonaEditModal();
                 } else {
                     console.error('resetPersonaEditForm 或 openPersonaEditModal 函数未定义');
-                    alert('功能模块加载失败，请刷新页面重试');
+                    notify.error('功能模块加载失败，请刷新页面重试');
                 }
             }, 100);
         }
@@ -114,7 +115,7 @@ function savePersona() {
     const name = dom.personaNameInput.value.trim();
     const prompt = dom.personaPromptInput.value.trim();
 
-    if (!name || !prompt) return alert('名称和提示词不能为空！');
+    if (!name || !prompt) return notify.warning('名称和提示词不能为空！');
 
     const personaId = id || `persona_${Date.now()}`;
     
@@ -142,7 +143,7 @@ function savePersonaEdit() {
     const name = dom.personaEditNameInput.value.trim();
     const prompt = dom.personaEditPromptInput.value.trim();
 
-    if (!name || !prompt) return alert('名称和提示词不能为空！');
+    if (!name || !prompt) return notify.warning('名称和提示词不能为空！');
 
     const personaId = id || `persona_${Date.now()}`;
     
@@ -165,7 +166,7 @@ function savePersonaEdit() {
     dom.personaSelector.disabled = false;
 }
 
-function handlePersonaListActions(e) {
+async function handlePersonaListActions(e) {
     if (isPersonaBatchMode()) {
         const item = e.target.closest('.persona-item');
         if (item) {
@@ -187,10 +188,10 @@ function handlePersonaListActions(e) {
         dom.personaEditFormTitle.textContent = '编辑角色';
         openPersonaEditModal();
     } else if (button.classList.contains('persona-copy-btn')) {
-        if (Date.now() - lastPersonaCopyTime < 1000) return alert('请勿频繁点击复制！');
+        if (Date.now() - lastPersonaCopyTime < 1000) return notify.warning('请勿频繁点击复制！');
         lastPersonaCopyTime = Date.now();
         const personaToCopy = state.personas[personaId];
-        if (confirm(`确定要复制角色 "${personaToCopy.name}" 吗？`)) {
+        if (await showConfirm({ title: '复制角色', message: `确定要复制角色 "${personaToCopy.name}" 吗？`, confirmText: '复制', danger: false })) {
             const newPersona = JSON.parse(JSON.stringify(personaToCopy));
             newPersona.id = `persona_${Date.now()}`;
             newPersona.name = `${personaToCopy.name}_copy`;
@@ -207,7 +208,7 @@ function handlePersonaListActions(e) {
             populatePersonaSelector();
         }
     } else if (button.classList.contains('persona-delete-btn')) {
-        if (confirm(`确定要删除角色 "${state.personas[personaId].name}" 吗？`)) {
+        if (await showConfirm({ title: '删除角色', message: `确定要删除角色 "${state.personas[personaId].name}" 吗？`, confirmText: '删除', danger: true })) {
             delete state.personas[personaId];
             saveToLocalStorage();
             renderPersonaModal();

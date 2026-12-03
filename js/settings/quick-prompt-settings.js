@@ -11,6 +11,8 @@ import {
     executeQuickPrompt
 } from '../quick-prompts.js?v=temp';
 import { DraggableList } from '../draggable-list.js?v=temp';
+import { notify } from '../ui-updater.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let quickPromptDragInstance = null;
 
@@ -87,7 +89,7 @@ export function setupQuickPromptEvents() {
     }
 }
 
-function handleQuickPromptListClick(e) {
+async function handleQuickPromptListClick(e) {
     const target = e.target.closest('button');
     if (!target) return;
     const id = target.dataset.id;
@@ -127,7 +129,7 @@ function handleQuickPromptListClick(e) {
         saveQuickPrompts();
         renderQuickPromptsList(currentSearch);
     } else if (target.classList.contains('delete-prompt-btn')) {
-        if (confirm(`确定要删除快捷提示 "${prompt.title}"?`)) {
+        if (await showConfirm({ title: '删除快捷提示', message: `确定要删除快捷提示 "${prompt.title}"?`, confirmText: '删除', danger: true })) {
             state.quickPrompts = state.quickPrompts.filter(p => p.id !== id);
             saveQuickPrompts();
             renderQuickPromptsList(currentSearch);
@@ -140,7 +142,7 @@ function handleSaveQuickPrompt() {
     const title = dom.quickPromptTitleInput.value.trim();
     const text = dom.quickPromptTextInput.value; // 保留可能的换行或首尾空格
     
-    if (!title) return alert('标题不能为空！');
+    if (!title) return notify.warning('标题不能为空！');
 
     const insertMode = dom.quickPromptInsertModeSelect ? dom.quickPromptInsertModeSelect.value : 'cursor';
     const cursorPosition = dom.quickPromptCursorPosSelect ? dom.quickPromptCursorPosSelect.value : 'end';

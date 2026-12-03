@@ -1,7 +1,7 @@
 /**
  * @file regex-engine.js
  * @description A dual-stage engine for applying regex rules.
- * 乌鸦：这是最终的、借鉴了SillyTavern经验的双引擎正则处理器。
+ * 乌鸦：双引擎正则处理器。
  */
 
 import { state, DEFAULT_REGEX_RULES } from './state.js?v=temp';
@@ -39,7 +39,7 @@ export function getActiveRegexRules(currentConvId = state.currentConversationId)
  * @param {string} findString - 用户输入的正则表达式字符串
  * @returns {{pattern: string, flags: string | undefined}}
  * @description 支持两种格式：
- * 1. /pattern/flags (类似SillyTavern的字面量格式)
+ * 1. /pattern/flags (正则字面量格式)
  * 2. pattern (纯字符串格式)
  */
 export function parseRegex(findString) {

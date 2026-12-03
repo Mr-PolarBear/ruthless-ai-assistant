@@ -1,0 +1,801 @@
+/* ======================================================================
+   智能摸鱼 (Ruthless AI Assistant) - 通用设置面板 (#general-settings) 专属样式
+   架构：分组卡片流布局（Plan A）
+   约束：
+   1. 所有选择器均以 #general-settings 为作用域前缀，杜绝污染其他弹窗/标签页
+   2. 全面采用主题 CSS 变量，同时显式适配浅色 (light)、深色 (:root / dark) 与多套彩色主题
+   3. 响应式支持桌面双栏与窄屏/移动端单列自适应
+   ====================================================================== */
+
+/* --- 1. 页面主容器与分组卡片 --- */
+#general-settings .gs-layout {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    padding-bottom: 0.75rem;
+}
+
+#general-settings .gs-card {
+    background: rgba(0, 0, 0, 0.16);
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1.1rem 1.25rem;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+body[data-theme="light"] #general-settings .gs-card {
+    background: var(--bg-deep);
+    box-shadow: var(--shadow-sm);
+}
+
+body[data-theme="dark"] #general-settings .gs-card {
+    background: rgba(15, 23, 42, 0.35);
+    border-color: var(--border-color);
+}
+
+/* 卡片头部：图标 + 标题 + 副标题 */
+#general-settings .gs-card-header {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+    padding-bottom: 0.8rem;
+    margin-bottom: 1rem;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+body[data-theme="light"] #general-settings .gs-card-header {
+    border-bottom-color: var(--border-color);
+}
+
+#general-settings .gs-card-icon {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    background: rgba(var(--primary-rgb, 74, 144, 226), 0.15);
+    color: var(--primary-color, var(--accent-blue));
+}
+
+#general-settings .gs-card-title-wrap {
+    min-width: 0;
+    flex: 1;
+}
+
+#general-settings .gs-card-title {
+    margin: 0;
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    line-height: 1.3;
+}
+
+#general-settings .gs-card-subtitle {
+    margin: 2px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    line-height: 1.35;
+}
+
+/* --- 2. 通用按钮与控件重置（覆盖 .modal-content 全局粗放样式） --- */
+#general-settings .gs-field-label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin: 0 0 0.45rem;
+    font-size: 0.86rem;
+    font-weight: 500;
+    color: var(--text-primary);
+}
+
+#general-settings .gs-field-hint {
+    margin: 0.35rem 0 0;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+#general-settings .gs-select,
+#general-settings .gs-number-input {
+    width: 100%;
+    height: 38px;
+    padding: 0 0.75rem;
+    font-size: 0.88rem;
+    color: var(--text-primary);
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    box-sizing: border-box;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+#general-settings .gs-select:focus,
+#general-settings .gs-number-input:focus {
+    outline: none;
+    border-color: var(--primary-color, var(--accent-blue));
+    box-shadow: 0 0 0 2px rgba(var(--primary-rgb, 74, 144, 226), 0.2);
+}
+
+/* 统一轻量按钮体系 */
+#general-settings .gs-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    height: 34px;
+    padding: 0 0.85rem;
+    font-size: 0.82rem;
+    font-weight: 500;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-medium);
+    color: var(--text-primary);
+    cursor: pointer;
+    white-space: nowrap;
+    margin: 0;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+}
+
+#general-settings .gs-btn:hover:not(:disabled) {
+    border-color: var(--primary-color, var(--accent-blue));
+    color: var(--primary-color, var(--accent-blue));
+}
+
+#general-settings .gs-btn:active:not(:disabled) {
+    transform: translateY(1px);
+}
+
+#general-settings .gs-btn:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+#general-settings .gs-btn-primary {
+    background: var(--primary-color, var(--accent-blue));
+    border-color: var(--primary-color, var(--accent-blue));
+    color: #ffffff;
+}
+
+#general-settings .gs-btn-primary:hover:not(:disabled) {
+    background: var(--primary-hover, var(--accent-blue-hover));
+    border-color: var(--primary-hover, var(--accent-blue-hover));
+    color: #ffffff;
+}
+
+#general-settings .gs-btn-sm {
+    height: 30px;
+    padding: 0 0.65rem;
+    font-size: 0.78rem;
+}
+
+#general-settings .gs-btn-danger {
+    background: rgba(239, 68, 68, 0.12);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: var(--danger-color, #ef4444);
+}
+
+#general-settings .gs-btn-danger:hover:not(:disabled) {
+    background: var(--danger-color, #ef4444);
+    border-color: var(--danger-color, #ef4444);
+    color: #ffffff;
+}
+
+/* --- 3. 卡片一：个人与气泡外观 --- */
+#general-settings .gs-profile-grid {
+    display: grid;
+    grid-template-columns: minmax(230px, 1fr) minmax(260px, 1.15fr);
+    gap: 1.25rem;
+    align-items: stretch;
+}
+
+#general-settings .gs-avatar-panel {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    background: var(--bg-medium);
+    border: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+body[data-theme="light"] #general-settings .gs-avatar-panel {
+    border-color: var(--border-color);
+}
+
+#general-settings .gs-avatar-preview {
+    width: 66px;
+    height: 66px;
+    border-radius: 50%;
+    object-fit: cover;
+    flex-shrink: 0;
+    border: 2px solid var(--border-color);
+    background: var(--bg-light);
+    box-shadow: var(--shadow-sm);
+}
+
+#general-settings .gs-avatar-meta {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1;
+}
+
+#general-settings .gs-avatar-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+/* 隐藏丑陋的原生 file input，保留其完整可访问性与 change 事件 */
+#general-settings .gs-file-input-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+
+#general-settings .gs-bubble-panel {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.9rem;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    background: var(--bg-medium);
+    border: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+body[data-theme="light"] #general-settings .gs-bubble-panel {
+    border-color: var(--border-color);
+}
+
+#general-settings .gs-color-row {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    flex-wrap: wrap;
+}
+
+#general-settings #user-bubble-color-picker {
+    width: 40px;
+    height: 32px;
+    padding: 2px;
+    border-radius: 7px;
+    border: 1px solid var(--border-color);
+    background: var(--bg-deep);
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+#general-settings .gs-color-code {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    padding: 0.25rem 0.55rem;
+    border-radius: 6px;
+    background: rgba(128, 128, 128, 0.12);
+    flex: 1;
+    min-width: 84px;
+}
+
+#general-settings .gs-slider-row {
+    display: flex;
+    align-items: center;
+    gap: 0.7rem;
+}
+
+#general-settings #user-bubble-max-width-slider {
+    flex: 1;
+    width: auto;
+    padding: 0;
+    height: 6px;
+    cursor: pointer;
+    accent-color: var(--primary-color, var(--accent-blue));
+}
+
+#general-settings .gs-value-pill {
+    font-family: var(--font-mono, monospace);
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: var(--primary-color, var(--accent-blue));
+    background: rgba(var(--primary-rgb, 74, 144, 226), 0.14);
+    padding: 2px 8px;
+    border-radius: 999px;
+}
+
+/* --- 4. 卡片二：对话与显示偏好 --- */
+#general-settings .gs-fields-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem 1.25rem;
+    margin-bottom: 1.1rem;
+}
+
+#general-settings .gs-field {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+#general-settings .gs-number-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+#general-settings #recent-message-count-input {
+    width: 96px;
+    flex-shrink: 0;
+    text-align: center;
+}
+
+#general-settings .gs-unit-text {
+    font-size: 0.82rem;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+#general-settings .gs-dual-select {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+#general-settings .gs-sub-field label {
+    display: block;
+    margin: 0 0 0.3rem;
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+}
+
+/* 分段胶囊单选组（发送快捷键） */
+#general-settings .gs-segmented {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+    padding: 4px;
+    border-radius: 9px;
+    background: var(--bg-medium);
+    border: 1px solid var(--border-color);
+}
+
+#general-settings .gs-segmented-item {
+    position: relative;
+}
+
+#general-settings .gs-segmented-item input[type="radio"] {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+#general-settings .gs-segmented-item label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    height: 30px;
+    padding: 0 6px;
+    margin: 0;
+    border-radius: 6px;
+    font-size: 0.8rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+#general-settings .gs-segmented-item input[type="radio"]:hover + label {
+    color: var(--text-primary);
+}
+
+#general-settings .gs-segmented-item input[type="radio"]:checked + label {
+    background: var(--primary-color, var(--accent-blue));
+    color: #ffffff;
+    box-shadow: var(--shadow-sm);
+}
+
+/* 开关列表（Toggle Switch） */
+#general-settings .gs-toggle-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid rgba(128, 128, 128, 0.18);
+    border-radius: 10px;
+    background: var(--bg-medium);
+    overflow: hidden;
+}
+
+body[data-theme="light"] #general-settings .gs-toggle-list {
+    border-color: var(--border-color);
+}
+
+#general-settings .gs-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.72rem 0.95rem;
+    border-bottom: 1px solid rgba(128, 128, 128, 0.14);
+    transition: background-color 0.15s ease;
+}
+
+body[data-theme="light"] #general-settings .gs-toggle-row {
+    border-bottom-color: var(--border-color);
+}
+
+#general-settings .gs-toggle-row:last-child {
+    border-bottom: none;
+}
+
+#general-settings .gs-toggle-row:hover {
+    background: rgba(var(--primary-rgb, 74, 144, 226), 0.05);
+}
+
+#general-settings .gs-toggle-info {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+}
+
+#general-settings .gs-toggle-title {
+    margin: 0;
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--text-primary);
+    cursor: pointer;
+    line-height: 1.35;
+}
+
+#general-settings .gs-toggle-desc {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    line-height: 1.4;
+}
+
+/* 纯 CSS Toggle 滑块（直接美化原生 checkbox，不改变 JS 读取 .checked 的行为） */
+#general-settings .gs-switch {
+    position: relative;
+    appearance: none;
+    -webkit-appearance: none;
+    width: 42px;
+    height: 24px;
+    min-width: 42px;
+    border-radius: 999px;
+    background: rgba(128, 128, 128, 0.36);
+    border: 1px solid rgba(128, 128, 128, 0.25);
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+#general-settings .gs-switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+#general-settings .gs-switch:checked {
+    background: var(--primary-color, var(--accent-blue));
+    border-color: var(--primary-color, var(--accent-blue));
+}
+
+#general-settings .gs-switch:checked::after {
+    transform: translateX(18px);
+}
+
+#general-settings .gs-switch:focus-visible {
+    outline: 2px solid var(--primary-color, var(--accent-blue));
+    outline-offset: 2px;
+}
+
+#general-settings .gs-switch-danger:checked {
+    background: var(--danger-color, #ef4444);
+    border-color: var(--danger-color, #ef4444);
+}
+
+/* --- 5. 卡片三：存储与空间维护 --- */
+#general-settings .storage-persist-card {
+    margin: 0 0 0.9rem;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    background: var(--bg-medium);
+    border: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+body[data-theme="light"] #general-settings .storage-persist-card {
+    border-color: var(--border-color);
+}
+
+#general-settings .gs-persist-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+}
+
+#general-settings .gs-persist-title-group {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-width: 0;
+}
+
+#general-settings .gs-persist-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--primary-color, var(--accent-blue));
+    flex-shrink: 0;
+}
+
+#general-settings .gs-persist-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+#general-settings #storage-persist-quota {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+    margin-top: 2px;
+}
+
+#general-settings .gs-persist-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+#general-settings .gs-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 9px;
+    border-radius: 6px;
+    font-size: 0.78rem;
+    font-weight: 500;
+    background: rgba(128, 128, 128, 0.16);
+    color: var(--text-primary);
+}
+
+#general-settings #storage-persist-desc {
+    font-size: 0.78rem;
+    color: var(--text-secondary);
+    margin-top: 0.65rem;
+    padding-top: 0.6rem;
+    border-top: 1px dashed rgba(128, 128, 128, 0.2);
+    line-height: 1.5;
+}
+
+/* 空间检测双列小工具卡 */
+#general-settings .gs-storage-tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.85rem;
+}
+
+#general-settings .gs-storage-tool-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 0.95rem;
+    border-radius: 10px;
+    background: var(--bg-medium);
+    border: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+body[data-theme="light"] #general-settings .gs-storage-tool-item {
+    border-color: var(--border-color);
+}
+
+#general-settings .gs-storage-tool-info {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+}
+
+#general-settings .gs-storage-tool-name {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+#general-settings .gs-storage-tool-result {
+    font-size: 0.76rem;
+    font-family: var(--font-mono, monospace);
+    color: var(--text-secondary);
+    word-break: break-word;
+}
+
+#general-settings .gs-storage-tool-result:empty::before {
+    content: "点击右侧按钮开始检测";
+    font-family: inherit;
+    opacity: 0.7;
+}
+
+/* --- 6. 卡片四：系统版本与关于（含开源仓库） --- */
+#general-settings .version-settings-card {
+    margin: 0;
+    padding: 0.9rem 1rem;
+    border-radius: 10px;
+    background: var(--bg-medium);
+    border: 1px solid rgba(128, 128, 128, 0.18);
+}
+
+body[data-theme="light"] #general-settings .version-settings-card {
+    border-color: var(--border-color);
+    background: var(--bg-medium);
+}
+
+body[data-theme="dark"] #general-settings .version-settings-card {
+    background: var(--bg-medium);
+    border-color: rgba(128, 128, 128, 0.25);
+}
+
+#general-settings .version-card-desc {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+#general-settings .gs-card-repo {
+    border-color: rgba(var(--primary-rgb, 74, 144, 226), 0.38);
+    background: linear-gradient(135deg, rgba(var(--primary-rgb, 74, 144, 226), 0.08) 0%, rgba(0, 0, 0, 0.14) 100%);
+}
+
+body[data-theme="light"] #general-settings .gs-card-repo {
+    border-color: rgba(var(--primary-rgb, 59, 130, 246), 0.32);
+    background: linear-gradient(135deg, rgba(var(--primary-rgb, 59, 130, 246), 0.06) 0%, var(--bg-deep) 100%);
+}
+
+#general-settings .gs-repo-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.7rem;
+}
+
+#general-settings .repo-link-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.65rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 8px;
+    background: var(--bg-medium);
+    border: 1px solid rgba(128, 128, 128, 0.18);
+    min-width: 0;
+}
+
+body[data-theme="light"] #general-settings .repo-link-item {
+    background: var(--bg-medium);
+    border-color: var(--border-color);
+}
+
+#general-settings .gs-repo-info {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    flex: 1;
+}
+
+#general-settings .gs-repo-badge {
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    background: rgba(var(--primary-rgb, 74, 144, 226), 0.14);
+    padding: 2px 8px;
+    border-radius: 5px;
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+#general-settings .gs-repo-url {
+    color: var(--primary-color, var(--accent-blue));
+    text-decoration: none;
+    font-size: 0.8rem;
+    font-family: var(--font-mono, monospace);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+#general-settings .gs-repo-url:hover {
+    text-decoration: underline;
+}
+
+/* --- 7. 卡片五：危险操作区 --- */
+#general-settings .gs-card-danger {
+    border-color: rgba(239, 68, 68, 0.35);
+    background: rgba(239, 68, 68, 0.04);
+}
+
+body[data-theme="light"] #general-settings .gs-card-danger {
+    background: rgba(239, 68, 68, 0.03);
+    border-color: rgba(239, 68, 68, 0.32);
+}
+
+#general-settings .gs-card-danger .gs-card-icon {
+    background: rgba(239, 68, 68, 0.14);
+    color: var(--danger-color, #ef4444);
+}
+
+#general-settings .gs-card-danger .gs-card-title {
+    color: var(--danger-color, #ef4444);
+}
+
+#general-settings .gs-danger-title {
+    color: var(--danger-color, #ef4444);
+}
+
+/* --- 8. 移动端 / 窄屏响应式适配 --- */
+@media (max-width: 768px) {
+    #general-settings .gs-card {
+        padding: 0.95rem 1rem;
+    }
+
+    #general-settings .gs-profile-grid,
+    #general-settings .gs-fields-grid,
+    #general-settings .gs-storage-tools,
+    #general-settings .gs-repo-list {
+        grid-template-columns: 1fr;
+        gap: 0.85rem;
+    }
+
+    #general-settings .gs-avatar-panel {
+        flex-wrap: wrap;
+    }
+
+    #general-settings .gs-storage-tool-item {
+        flex-wrap: wrap;
+    }
+
+    #general-settings .repo-link-item {
+        flex-wrap: wrap;
+    }
+
+    #general-settings .gs-repo-info {
+        width: 100%;
+    }
+}
+
+@media (max-width: 480px) {
+    #general-settings .gs-dual-select {
+        grid-template-columns: 1fr;
+    }
+
+    #general-settings .gs-segmented {
+        grid-template-columns: 1fr;
+    }
+
+    #general-settings .gs-toggle-row {
+        padding: 0.7rem 0.8rem;
+    }
+}

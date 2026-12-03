@@ -204,3 +204,79 @@ body[data-theme="dark"] .conv-actions-sheet-cancel:active {
     background-color: #1e293b;
     color: #f1f5f9;
 }
+
+/* ==========================================================================
+   PC 桌面端锚点浮层模式 (.desktop-popover)
+   — 为什么这么写 —
+   1. PC 端历史项 hover 只露一枚「⋯」按钮（根治平铺按钮误触），点击后
+      面板以紧凑型浮层菜单锚定在按钮旁弹出，符合桌面应用的上下文菜单习惯；
+   2. 移动端底部抽屉样式零改动，两种模式通过 overlay 上的修饰类切换，
+      浮层定位坐标由 JS 计算后写入内联 style（见 conv-actions-sheet.js）；
+   3. 浮层模式隐藏拖拽条/标题栏/取消按钮等移动端专属元素，操作项更紧凑。
+   ========================================================================== */
+
+/* 遮罩层：浮层模式下完全透明，仅承担"点击外部关闭"的职责，不遮挡用户视线 */
+.conv-actions-sheet-overlay.desktop-popover {
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    display: block; /* 覆盖移动端 flex 布局，浮层改用 fixed 自由定位 */
+}
+
+/* 浮层本体：紧凑圆角卡片，位置由内联 left/top 控制 */
+.conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet {
+    position: fixed;
+    width: 230px;
+    max-width: calc(100vw - 16px);
+    margin: 0;
+    padding: 6px;
+    border-radius: var(--radius-md, 12px);
+    border: 1px solid var(--border-color, rgba(0, 0, 0, 0.12));
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18), 0 2px 8px rgba(0, 0, 0, 0.10);
+    transform: none; /* 浮层不使用底部滑入动画，跟随遮罩整体淡入即可 */
+    transition: none;
+    overflow-y: auto; /* 极端矮窗口配合 maxHeight 内联值滚动 */
+    gap: 2px;
+}
+
+/* 已激活状态下同样锁定 transform，避免移动端滑出样式残留 */
+.conv-actions-sheet-overlay.desktop-popover.active .conv-actions-sheet {
+    transform: none;
+}
+
+/* 浮层模式隐藏移动端专属元素：拖拽条标题栏与底部取消按钮 */
+.conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-header,
+.conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-cancel {
+    display: none;
+}
+
+/* 浮层操作项：更紧凑的行高 + 桌面 hover 反馈 */
+.conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-item {
+    padding: 9px 12px;
+    font-size: 0.88rem;
+    border-radius: var(--radius-sm, 8px);
+    gap: 10px;
+}
+
+.conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-item:hover {
+    background-color: var(--bg-hover, rgba(0, 0, 0, 0.05));
+}
+
+.conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-item.danger:hover {
+    background-color: rgba(239, 68, 68, 0.08);
+}
+
+/* --- 浮层模式暗色主题适配 --- */
+body[data-theme="dark"] .conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet {
+    background-color: var(--bg-medium, #1e293b);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+body[data-theme="dark"] .conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-item:hover {
+    background-color: rgba(255, 255, 255, 0.07);
+}
+
+body[data-theme="dark"] .conv-actions-sheet-overlay.desktop-popover .conv-actions-sheet-item.danger:hover {
+    background-color: rgba(239, 68, 68, 0.15);
+}

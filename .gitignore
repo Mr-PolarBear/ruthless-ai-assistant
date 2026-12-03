@@ -35,9 +35,28 @@ Thumbs.db
 /android/
 
 # Local Server Data & Config (sync-server runtime)
-/data/
-/config.json
+data/
+**/data/
+config.json
+**/config.json
+!config.example.json
+!**/config.example.json
+!config.prod.json
+!**/config.prod.json
 *.db
 *.db-*
 *.secret
+*.bin
+
+# Certificates & Keys
+*.pem
+*.key
+*.crt
+
+# Go & Server Executables
+*.exe
+sync-server-linux-*
+sync-server-windows-*
+dist/
+**/dist/
 ruthless-ai-assistant_*/

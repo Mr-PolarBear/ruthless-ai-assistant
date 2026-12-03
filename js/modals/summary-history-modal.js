@@ -7,6 +7,7 @@ import { getHideSummaryForConversation, setHideSummaryForConversation, getHideSu
 import { renderChatMessages } from '../renderer.js?v=temp';
 import { formatHiddenFloorsBannerInfo, getSnapshotFullText } from '../summary-manager.js?v=temp';
 import { diffLines } from '../text-diff.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 const ICON_CHEVRON_DOWN = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>';
 const ICON_CHEVRON_UP = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>';
@@ -185,7 +186,7 @@ export function renderSummaryHistoryList() {
         // 绑定单条删除
         const deleteBtn = itemEl.querySelector('.summary-history-delete-btn');
         deleteBtn.addEventListener('click', async () => {
-            if (!confirm(`确定要删除 ${item.time} 的历史总结版本吗？`)) return;
+            if (!await showConfirm({ title: '删除历史版本', message: `确定要删除 ${item.time} 的历史总结版本吗？`, confirmText: '删除', danger: true })) return;
             history.splice(index, 1);
             config.history = history;
             setHideSummaryForConversation(convId, config);
@@ -620,7 +621,7 @@ export function initSummaryHistoryModal() {
                 notify.info('当前暂无历史版本');
                 return;
             }
-            if (!confirm('确定要清空当前会话的所有历史总结版本吗？此操作不可恢复。')) return;
+            if (!await showConfirm({ title: '清空历史版本', message: '确定要清空当前会话的所有历史总结版本吗？此操作不可恢复。', confirmText: '清空', danger: true })) return;
 
             config.history = [];
             setHideSummaryForConversation(convId, config);

@@ -65,6 +65,8 @@ import {
 import { updateAllDynamicUI, updateWorldBookButton, notify } from '../ui-updater.js?v=temp';
 import { DraggableList } from '../draggable-list.js?v=temp';
 import { createNewConversation } from '../main.js?v=temp';
+import { showAlert } from '../modals/app-dialog.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let lastWorldBookCopyTime = 0;
 let worldBookDragInstance = null;
@@ -384,7 +386,7 @@ export function setupWorldBookEvents() {
             e.stopPropagation();
             const text = tooltipEl.dataset.tooltip || tooltipEl.title;
             if (text && typeof notify !== 'undefined' && notify.info) {
-                notify.info(text, { duration: 6000 });
+                notify.info(text, 6000);
             }
         }
     });
@@ -800,7 +802,7 @@ async function saveWorldBookEntry() {
     let role = dom.worldBookRoleSelector.value;
     const enabled = dom.worldBookEnabledToggle.checked;
 
-    if (!name || !content) return alert('名称和内容不能为空！');
+    if (!name || !content) return notify.warning('名称和内容不能为空！');
 
     // 智能深度与角色校验
     if (position === 'append_to_user') {
@@ -808,7 +810,7 @@ async function saveWorldBookEntry() {
         role = 'user';
     } else {
         if (isNaN(depth) || depth < 0 || depth > 100) {
-            return alert('挂载深度必须是 0 到 100 之间的数字！');
+            return notify.warning('挂载深度必须是 0 到 100 之间的数字！');
         }
     }
 
@@ -989,7 +991,7 @@ async function handleWorldBookListActions(e) {
             if (id !== currentEditingId && isWorldBookFormDirty()) {
                 // 若当前处于新建输入状态：友好询问是否放弃输入
                 if (!currentEditingId) {
-                    if (!confirm('当前正在新建备忘录且内容未保存，是否放弃当前输入并切换到编辑该条目？')) {
+                    if (!await showConfirm({ title: '放弃未保存内容', message: '当前正在新建备忘录且内容未保存，是否放弃当前输入并切换到编辑该条目？', confirmText: '放弃并切换', cancelText: '继续编辑', danger: true })) {
                         return;
                     }
                     resetWorldBookForm();
@@ -999,7 +1001,7 @@ async function handleWorldBookListActions(e) {
                     if (notify && notify.warn) {
                         notify.warn('⚠️ 当前条目内容已修改但尚未保存，请先保存条目或点击"取消编辑"后再切换！');
                     } else {
-                        alert('当前条目内容已修改但尚未保存，请先保存条目或点击"取消编辑"后再切换！');
+                        showAlert({ title: '条目尚未保存', message: '当前条目内容已修改但尚未保存，请先保存条目或点击"取消编辑"后再切换！', type: 'warning' });
                     }
                     return;
                 }
@@ -1031,7 +1033,7 @@ async function handleWorldBookListActions(e) {
             updateFormSnapshotAfterLoadOrSave(entry);
             setWorldBookMobileView('form');
         } else if (button.classList.contains('worldbook-delete-btn')) {
-            if (confirm(`确定要删除备忘录条目 "${state.worldBook[id].name}" 吗？`)) {
+            if (await showConfirm({ title: '删除备忘录条目', message: `确定要删除备忘录条目 "${state.worldBook[id].name}" 吗？`, confirmText: '删除', danger: true })) {
                 delete state.worldBook[id];
                 await deleteWorldBookEntryFromDB(id);
                 saveToLocalStorage();
@@ -1044,10 +1046,10 @@ async function handleWorldBookListActions(e) {
                 updateWorldBookButton();
             }
         } else if (button.classList.contains('worldbook-copy-btn')) {
-            if (Date.now() - lastWorldBookCopyTime < 1000) return alert('请勿频繁点击复制！');
+            if (Date.now() - lastWorldBookCopyTime < 1000) return notify.warning('请勿频繁点击复制！');
             lastWorldBookCopyTime = Date.now();
             const entryToCopy = state.worldBook[id];
-            if (confirm(`确定要复制备忘录条目 "${entryToCopy.name}" 吗？`)) {
+            if (await showConfirm({ title: '复制备忘录条目', message: `确定要复制备忘录条目 "${entryToCopy.name}" 吗？`, confirmText: '复制', danger: false })) {
                 const newEntry = JSON.parse(JSON.stringify(entryToCopy));
                 newEntry.id = `wb_${Date.now()}`;
                 newEntry.name = `${entryToCopy.name}_copy`;

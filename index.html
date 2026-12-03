@@ -38,6 +38,16 @@
     <link rel="stylesheet" href="css/trash.css?v=temp">
     <link rel="stylesheet" href="css/copy-conv-modal.css?v=temp">
     <link rel="stylesheet" href="css/immersive-mode.css?v=temp">
+    <link rel="stylesheet" href="css/immersive-styles.css?v=temp">
+    <link rel="stylesheet" href="css/full-backup.css?v=temp">
+    <link rel="stylesheet" href="css/app-dialog.css?v=temp">
+    <link rel="stylesheet" href="css/reasoning-popover.css?v=temp">
+    <link rel="stylesheet" href="css/welcome-guide.css?v=temp">
+    <link rel="stylesheet" href="css/general-settings.css?v=temp">
+    <link rel="stylesheet" href="css/param-settings.css?v=temp">
+    <link rel="stylesheet" href="css/settings-panels.css?v=temp">
+    <link rel="stylesheet" href="css/settings-panels-extra.css?v=temp">
+    <link rel="stylesheet" href="css/db-import-export.css?v=temp">
 </head>
 
 <body data-theme="light">
@@ -235,8 +245,8 @@
             </div>
             <div id="chat-messages"></div>
             <div class="scroll-nav-buttons">
-                <!-- 沉浸模式切换按钮，位于楼层快速跳转按钮上方 -->
-                <button id="immersive-mode-btn" title="开启沉浸阅读模式">
+                <!-- 沉浸风格选择按钮，位于楼层快速跳转按钮上方 -->
+                <button id="immersive-mode-btn" title="选择沉浸阅读风格">
                     <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
                         stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <circle cx="12" cy="12" r="3"></circle>
@@ -268,6 +278,8 @@
                     </svg>
                 </button>
             </div>
+            <!-- 沉浸阅读风格选择轻量浮层 -->
+            <div id="immersive-style-panel" class="immersive-style-panel" aria-label="沉浸阅读风格选择"></div>
             <!-- 乌鸦：楼层快速跳转浮动面板 -->
             <div id="floor-jump-panel" class="floor-jump-panel">
                 <div class="floor-jump-header">
@@ -297,8 +309,34 @@
                 <div class="input-wrapper">
                     <div id="attachment-preview" class="attachment-preview"></div>
                     <div class="input-controls" id="input-controls-primary">
-                        <select id="api-selector" class="api-selector" title="选择 API 端点"></select>
-                        <select id="model-selector" class="model-selector" title="选择当前 API 的模型"></select>
+                        <!-- 沉浸模式下展开/收起低频工作台控件（API/模型/数据库） -->
+                        <button id="immersive-input-toggle-btn" class="input-area-btn immersive-input-toggle-btn" type="button" title="展开模型与 API 选项" aria-label="展开模型与 API 选项" aria-expanded="false">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                                stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <line x1="4" y1="21" x2="4" y2="14"></line>
+                                <line x1="4" y1="10" x2="4" y2="3"></line>
+                                <line x1="12" y1="21" x2="12" y2="12"></line>
+                                <line x1="12" y1="8" x2="12" y2="3"></line>
+                                <line x1="20" y1="21" x2="20" y2="16"></line>
+                                <line x1="20" y1="12" x2="20" y2="3"></line>
+                                <line x1="1" y1="14" x2="7" y2="14"></line>
+                                <line x1="9" y1="8" x2="15" y2="8"></line>
+                                <line x1="17" y1="16" x2="23" y2="16"></line>
+                            </svg>
+                        </button>
+                        <!-- 统一模型与思考等级胶囊按钮（点击展开三联配置浮层） -->
+                        <button type="button" id="reasoning-effort-selector" class="reasoning-effort-selector model-trio-trigger" title="点击配置 API 端点、模型与思考等级" aria-haspopup="dialog" aria-expanded="false">
+                            <svg class="reasoning-btn-icon" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2z"></path>
+                                <path d="M9 21h6"></path>
+                            </svg>
+                            <span class="reasoning-btn-model">未选模型</span>
+                            <span class="reasoning-btn-sep" aria-hidden="true">·</span>
+                            <span class="reasoning-btn-label">默认</span>
+                            <svg class="reasoning-btn-chevron" xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <polyline points="6 9 12 15 18 9"></polyline>
+                            </svg>
+                        </button>
                         <input type="file" id="file-input"
                             accept=".txt,.xml,.js,.py,.html,.css,.json,.md,.csv,.java,.png,.jpg,.jpeg,.gif,.webp,.docx,.doc,.pdf,.xlsx,.xls,.et,.pptx,.wps" hidden
                             multiple>
@@ -477,6 +515,34 @@
         document.addEventListener('DOMContentLoaded', loadApp);
     </script>
 
+
+    <!-- 模型、API 与思考等级三联配置浮层（仅右上角关闭按钮可关闭） -->
+    <div id="reasoning-effort-popover" class="reasoning-popover" role="dialog" aria-label="模型与思考配置">
+        <div class="reasoning-popover-header">
+            <div class="reasoning-popover-header-left">
+                <span class="reasoning-popover-title">模型与思考配置</span>
+                <span id="reasoning-popover-badge" class="reasoning-popover-badge">标准</span>
+            </div>
+            <button type="button" id="reasoning-popover-close-btn" class="reasoning-popover-close-btn" title="关闭配置面板" aria-label="关闭配置面板">
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="18" y1="6" x2="6" y2="18"></line>
+                    <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+            </button>
+        </div>
+        <div class="reasoning-trio-fields">
+            <div class="reasoning-trio-field">
+                <label class="reasoning-trio-label" for="api-selector">API 端点</label>
+                <select id="api-selector" class="api-selector trio-select" title="选择 API 端点"></select>
+            </div>
+            <div class="reasoning-trio-field">
+                <label class="reasoning-trio-label" for="model-selector">模型选择</label>
+                <select id="model-selector" class="model-selector trio-select" title="选择当前 API 的模型"></select>
+            </div>
+        </div>
+        <div class="reasoning-popover-divider"></div>
+        <div id="reasoning-popover-dynamic"></div>
+    </div>
 
     <!-- 乌鸦：新增的编辑选择弹窗 -->
     <div id="edit-choice-popover" class="popover" style="display: none;">

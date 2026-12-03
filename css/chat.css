@@ -834,9 +834,10 @@ body.fullscreen-active #chat-messages {
     background-color: var(--bg-light);
 }
 
-/* Style for the API & Model selectors */
+/* Style for the API, Model & Reasoning Effort selectors */
 #api-selector,
-#model-selector {
+#model-selector,
+#reasoning-effort-selector {
     /* 乌鸦：让选择器宽度在合理范围内自适应，保持精致紧凑 */
     width: auto;
     min-width: 70px;
@@ -858,16 +859,36 @@ body.fullscreen-active #chat-messages {
     text-overflow: ellipsis;
     overflow: hidden;
     white-space: nowrap;
-    transition: border-color 0.2s ease;
+    transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+#reasoning-effort-selector {
+    min-width: 110px;
+    max-width: 230px;
+}
+
+#reasoning-effort-selector.is-active {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    background-color: color-mix(in srgb, var(--primary-color) 10%, var(--bg-deep));
+    font-weight: 500;
+}
+
+body[data-theme="dark"] #reasoning-effort-selector.is-active {
+    border-color: var(--primary-color);
+    color: var(--primary-color);
+    background-color: color-mix(in srgb, var(--primary-color) 16%, var(--bg-deep));
 }
 
 #api-selector:focus,
-#model-selector:focus {
+#model-selector:focus,
+#reasoning-effort-selector:focus {
     outline: none;
     border-color: var(--primary-color);
 }
 
-#model-selector:disabled {
+#model-selector:disabled,
+#reasoning-effort-selector:disabled {
     opacity: 0.6;
     cursor: not-allowed;
 }
@@ -1001,6 +1022,7 @@ body.fullscreen-active #chat-messages {
 .reasoning-header-icon {
     width: 28px;
     height: 28px;
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1019,6 +1041,15 @@ body.fullscreen-active #chat-messages {
     font-weight: 500;
     color: var(--text-secondary);
     font-size: 0.9rem;
+    flex-shrink: 0;
+}
+
+.reasoning-header-tokens {
+    font-size: 0.78rem;
+    color: var(--text-tertiary);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.85;
 }
 
 .reasoning-header-badge {
@@ -1026,6 +1057,7 @@ body.fullscreen-active #chat-messages {
     font-size: 0.75rem;
     color: var(--text-tertiary);
     opacity: 0.7;
+    white-space: nowrap;
 }
 
 /* 乌鸦：思考内容复制按钮 */
@@ -1039,6 +1071,7 @@ body.fullscreen-active #chat-messages {
     display: flex;
     align-items: center;
     justify-content: center;
+    flex-shrink: 0;
     transition: all 0.2s ease;
     opacity: 0;
     /* 初始隐藏，通过动画显示 */
@@ -1066,9 +1099,31 @@ body.fullscreen-active #chat-messages {
 }
 
 .reasoning-container.expanded .reasoning-body {
-    max-height: 5000px;
-    /* 足够大的值支持多段内容 */
+    /* — 为什么这么写 —
+       1. 旧版写死 max-height: 5000px + overflow: hidden，八九千字的思考内容超出部分被直接裁掉不可见；
+       2. 改为限高约 2/3 屏 + 内部纵向滚动：超长思考可完整查看，又不会把气泡撑得过长；
+       3. dvh 适配移动端地址栏伸缩，不支持 dvh 的浏览器自动回退到上一行的 vh。 */
+    max-height: 66vh;
+    max-height: 66dvh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(147, 112, 219, 0.35) transparent;
     opacity: 1;
+}
+
+/* 思考区内部滚动条（WebKit 内核） */
+.reasoning-container.expanded .reasoning-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.reasoning-container.expanded .reasoning-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.reasoning-container.expanded .reasoning-body::-webkit-scrollbar-thumb {
+    background: rgba(147, 112, 219, 0.35);
+    border-radius: 3px;
 }
 
 /* 乌鸦：【核心修复】强制收起状态，用于思考完成后的自动收起 */
@@ -1181,6 +1236,20 @@ body[data-theme="dark"] .reasoning-container {
 
 body[data-theme="dark"] .reasoning-header:hover {
     background: linear-gradient(90deg, rgba(147, 112, 219, 0.2), transparent);
+}
+
+body[data-theme="dark"] .reasoning-header-tokens {
+    color: var(--text-secondary);
+    opacity: 0.85;
+}
+
+/* 深色模式：思考区滚动条提高对比度 */
+body[data-theme="dark"] .reasoning-container.expanded .reasoning-body {
+    scrollbar-color: rgba(147, 112, 219, 0.5) transparent;
+}
+
+body[data-theme="dark"] .reasoning-container.expanded .reasoning-body::-webkit-scrollbar-thumb {
+    background: rgba(147, 112, 219, 0.5);
 }
 
 body[data-theme="dark"] .reasoning-part::before {

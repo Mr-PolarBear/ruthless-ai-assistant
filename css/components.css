@@ -35,42 +35,74 @@ body[data-theme="dark"] #choose-table-btn.active {
 
 #db-choose-modal .modal-body {
     background: var(--bg-medium);
-    /* 乌鸦：使用主题背景色 */
     color: var(--text-primary);
-    /* 乌鸦：使用主题文字色 */
     border-radius: var(--radius-lg);
     box-shadow: var(--shadow-lg);
-    padding: 24px 20px 16px 20px;
-    min-width: 320px;
-    max-width: 90vw;
+    padding: 16px 18px 14px;
+    width: min(400px, 92vw);
+    min-width: 280px;
+    max-width: 400px;
     border: 1px solid var(--border-color);
-    /* 乌鸦：增加边框 */
+    box-sizing: border-box;
+}
+
+#db-choose-modal h3 {
+    margin: 0 0 10px 0;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+#db-choose-list {
+    max-height: 48vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
 }
 
 .db-choose-item {
-    margin-bottom: 10px;
+    margin: 0;
 }
 
 .db-choose-item label {
-    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font-size: 13.5px;
     color: var(--text-primary);
-    /* 乌鸦：使用主题变量 */
     cursor: pointer;
-    /* 乌鸦：增加手型 */
+    transition: background-color 0.15s ease;
+}
+
+.db-choose-item label:hover {
+    background: var(--bg-deep);
+}
+
+.db-choose-item label span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 #db-choose-modal button {
     margin-left: 8px;
-    min-width: 60px;
-    height: 32px;
+    min-width: 56px;
+    height: 30px;
+    padding: 0 12px;
+    font-size: 13px;
     border-radius: var(--radius-sm);
     border: 1px solid var(--border-color);
-    /* 乌鸦：增加边框 */
     background: var(--bg-light);
-    /* 乌鸦：使用主题变量 */
     color: var(--text-primary);
     cursor: pointer;
     transition: all 0.2s ease;
+}
+
+#db-choose-modal #db-choose-clear {
+    margin-left: 0;
 }
 
 #db-choose-modal button:hover:not(:disabled) {
@@ -845,20 +877,22 @@ body[data-theme="light"] .history-item-title input {
     gap: 0.3rem;
 }
 
-/* PC桌面端（支持 hover 且精细指针）：默认隐藏三点按钮，悬停时平铺操作按钮 */
-@media (hover: hover) and (pointer: fine) {
-    .history-item .more-conv-btn {
-        display: none !important;
-    }
+/* — 为什么这么写 —
+   1. 旧版 PC 端 hover 时会平铺 7~8 个密集操作按钮，占据行宽一半以上，
+      用户鼠标奔着"进入会话"去时极易蹭到按钮误触；
+   2. 现改为全设备统一策略：平铺按钮一律隐藏，操作区只露出一枚「⋯」按钮，
+      点击后打开操作面板（PC 端为锚点浮层，移动端为底部抽屉，见 conv-actions-sheet.css）；
+   3. 整行 90% 以上面积回归纯粹的"进入会话"热区，误触率趋近于零，
+      标题显示空间也随之释放。 */
+.history-item .actions button:not(.more-conv-btn) {
+    display: none !important;
+}
 
+/* PC桌面端（支持 hover 且精细指针）：悬停时操作区露出三点按钮 */
+@media (hover: hover) and (pointer: fine) {
     .history-item:hover .actions {
         display: flex;
         align-items: center;
-    }
-
-    /* 乌鸦：当操作按钮出现时，把API小牌子藏起来，给按钮腾地方 */
-    .history-item:hover .api-badge-container {
-        display: none;
     }
 }
 
@@ -2617,6 +2651,8 @@ body[data-theme="dark"] .scroll-nav-buttons button#scroll-to-bottom-btn.has-new 
 }
 
 .notification-content span {
+    white-space: pre-line;
+    word-break: break-word;
     font-size: 14px;
     line-height: 1.4;
     color: white;
@@ -2739,8 +2775,12 @@ body[data-theme="dark"] #send-button.stop:hover {
     box-shadow: 0 4px 12px rgba(248, 81, 73, 0.5);
 }
 
+/* — 为什么这么写 —
+ * 1. 默认彻底隐藏附件预览条：无附件时不占据高度，也不渲染底边框分隔线；
+ * 2. 使用 .visible:not(:empty) 双重门控：必须由 attachment.js 显式添加 visible 且内部有节点时才以 flex 展开。
+ */
 .attachment-preview {
-    display: flex !important;
+    display: none;
     flex-wrap: wrap;
     gap: 0.4rem;
     align-items: center;
@@ -2749,6 +2789,10 @@ body[data-theme="dark"] #send-button.stop:hover {
     border-bottom: 1px solid var(--border-color);
     font-size: 0.85rem;
     color: var(--text-secondary);
+}
+
+.attachment-preview.visible:not(:empty) {
+    display: flex;
 }
 
 /* 乌鸦：附件预览项 —— 统一高度、圆角胶囊风格 */

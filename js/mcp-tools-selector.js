@@ -51,22 +51,38 @@ function positionPopupNearButton(button, popup) {
     if (!button || !popup) return;
 
     const rect = button.getBoundingClientRect();
-    const popupWidth = popup.offsetWidth || 700;
-    const popupHeight = popup.offsetHeight || 300;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const isNarrow = viewportWidth <= 768;
+    const margin = 10;
     const gap = 8;
 
+    // 窄屏/手机端：固定左右 10px 留白，并根据按钮上方剩余空间动态限高防顶出视口
+    if (isNarrow) {
+        const bottom = Math.max(margin, viewportHeight - rect.top + gap);
+        const availableHeight = Math.max(180, viewportHeight - bottom - margin);
+        popup.style.left = `${margin}px`;
+        popup.style.bottom = `${bottom}px`;
+        popup.style.maxHeight = `${Math.min(420, availableHeight)}px`;
+        return;
+    }
+
+    popup.style.maxHeight = '';
+    const popupWidth = Math.min(popup.offsetWidth || 700, viewportWidth - margin * 2);
+    const popupHeight = popup.offsetHeight || 300;
+
     let left = rect.left;
-    let bottom = window.innerHeight - rect.top + gap;
+    let bottom = viewportHeight - rect.top + gap;
 
-    if (left + popupWidth > window.innerWidth - 10) {
-        left = window.innerWidth - popupWidth - 10;
+    if (left + popupWidth > viewportWidth - margin) {
+        left = viewportWidth - popupWidth - margin;
     }
-    if (left < 10) {
-        left = 10;
+    if (left < margin) {
+        left = margin;
     }
 
-    if (bottom + popupHeight > window.innerHeight - 10) {
-        bottom = window.innerHeight - popupHeight - 10;
+    if (bottom + popupHeight > viewportHeight - margin) {
+        bottom = Math.max(margin, viewportHeight - popupHeight - margin);
     }
 
     popup.style.left = `${left}px`;

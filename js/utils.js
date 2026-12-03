@@ -17,8 +17,14 @@ import { initDefaultPersonasIfEmpty } from './preset-personas.js?v=temp';
 import { DEFAULT_REALTIME_PROMPT, calculateVirtualDate, formatVirtualTimestamp, normalizeRealtimeConfig } from './services/realtime-mode.js?v=temp';
 import { resolveDynamicVariables } from './services/dynamic-variable-engine.js?v=temp';
 import { DEFAULT_TOOLS } from './mcp-tools-registry.js?v=temp';
-import { buildSingleConversationData, buildConversationBundle } from './services/sync-bundle.js?v=temp';
+import { buildSingleConversationData } from './services/sync-bundle.js?v=temp';
 import { applyRequestRegex } from './regex-engine.js?v=temp';
+import { countTokens, splitAssistantTokens } from './services/token-stats.js?v=temp';
+import { notify } from './ui-updater.js?v=temp';
+import { showAlert } from './modals/app-dialog.js?v=temp';
+import { buildDbContextSystemPrompt } from './db-context-builder.js?v=temp';
+
+export { countTokens, splitAssistantTokens };
 
 // --- Utility Functions ---
 
@@ -85,7 +91,7 @@ export async function saveToLocalStorage() {
         return true;
     } catch (e) {
         console.error("保存数据失败:", e);
-        alert("保存数据失败，请检查浏览器存储空间是否充足。错误信息: " + e.message);
+        showAlert({ title: '保存失败', message: "保存数据失败，请检查浏览器存储空间是否充足。错误信息: " + e.message, type: 'error' });
         return false;
     }
 }
@@ -527,7 +533,7 @@ export function exportConfig() {
 export async function exportConversation(conversationId) {
     const convToExport = await buildSingleConversationData(conversationId);
     if (!convToExport) {
-        alert('会话不存在或已被删除');
+        notify.error('会话不存在或已被删除');
         return;
     }
 
@@ -548,47 +554,12 @@ export async function exportConversation(conversationId) {
 }
 
 /**
- * 导出所有会话到单个JSON文件（完整打包所有会话、备忘录与隐藏总结及会话专属正则）
- */
-export async function exportAllConversations() {
-    let conversationsToExport;
-    try {
-        conversationsToExport = await buildConversationBundle();
-    } catch (err) {
-        console.error('打包所有会话失败:', err);
-        alert('获取会话数据失败！');
-        return;
-    }
-
-    if (!conversationsToExport || Object.keys(conversationsToExport.conversations).length === 0) {
-        alert('没有会话可导出');
-        return;
-    }
-
-    // 记录最新全量备份时间戳
-    try {
-        localStorage.setItem('last_full_backup_time', String(Date.now()));
-    } catch (_) {}
-
-    const configString = JSON.stringify(conversationsToExport, null, 2);
-    const blob = new Blob([configString], { type: "application/json;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ai-chat-all-conversations-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-}
-
-/**
  * Imports an app configuration from a JSON string.
  * @param {string} jsonString - The JSON string of the configuration.
  */
 export async function importConfig(jsonString) {
     if (!jsonString) {
-        alert('请粘贴配置内容到文本框中。');
+        notify.warning('请粘贴配置内容到文本框中。');
         return false;
     }
 
@@ -785,11 +756,11 @@ export async function importConfig(jsonString) {
         }
 
         const skipMsg = skippedCount > 0 ? ` (已跳过 ${skippedCount} 项)` : '';
-        alert(`成功导入 ${importCount} 个项目！${skipMsg}`);
+        notify.success(`成功导入 ${importCount} 个项目！${skipMsg}`);
         return true;
 
     } catch (e) {
-        alert(`导入失败：${e.message}`);
+        notify.error(`导入失败：${e.message}`, 5000);
         return false;
     }
 }
@@ -937,7 +908,7 @@ export async function importConversations(conversationsToImport, bundleMetadata 
     } = options;
 
     if (!Array.isArray(conversationsToImport) || conversationsToImport.length === 0) {
-        if (!silent) alert('没有选择要导入的会话。');
+        if (!silent) notify.warning('没有选择要导入的会话。');
         return null;
     }
 
@@ -1435,15 +1406,15 @@ export async function importConversations(conversationsToImport, bundleMetadata 
 
     if (importedCount > 0) {
         if (!silent) {
-            alert(`成功导入 ${importedCount} 个会话！${hasWorldBookUpdated ? '（关联备忘录已同步恢复）' : ''}`);
+            notify.success(`成功导入 ${importedCount} 个会话！${hasWorldBookUpdated ? '（关联备忘录已同步恢复）' : ''}`);
         }
         return silent ? { success: true, count: importedCount, lastImportedId, identicalCount } : lastImportedId;
     } else {
         if (!silent) {
             if (identicalCount > 0) {
-                alert('本地已有完全一致的会话记录，无需重复导入。');
+                notify.info('本地已有完全一致的会话记录，无需重复导入。');
             } else {
-                alert('未导入任何有效的会话。');
+                notify.warning('未导入任何有效的会话。');
             }
         }
         return (silent && identicalCount > 0) ? { success: true, count: 0, identicalCount, allIdentical: true } : null;
@@ -1471,52 +1442,6 @@ export function showImportTemplate() {
     dom.importConfigTextarea.value = JSON.stringify(template, null, 2);
 }
 
-/**
- * 更准确地计算文本的token数量
- * 这是一个改进的实现，比简单的字符数除以4更准确
- *
- * @param {string} text - 要计算token数的文本
- * @returns {number} - 估算的token数量
- */
-export function countTokens(text) {
-    if (!text) return 0;
-
-    // 处理空字符串
-    text = text.trim();
-    if (text.length === 0) return 0;
-
-    // 处理thinking标签内容，特殊标签本身也占用tokens
-    text = text.replace(/<thinking>(.*?)<\/thinking>/gs, (match, content) => {
-        // thinking标签本身也占用一些tokens
-        return content;
-    });
-
-    // 处理代码块，代码通常有更多的标点和特殊字符
-    let codeBlockCount = 0;
-    text = text.replace(/```[\s\S]*?```/g, (match) => {
-        codeBlockCount += match.length / 3.5; // 代码的token比例略高于普通文本
-        return '';
-    });
-
-    // 分别处理英文和中文
-    const engPattern = /[a-zA-Z0-9]+/g;
-    const engMatches = text.match(engPattern) || [];
-    const engTokens = engMatches.join(' ').length / 4.5; // 英文单词约为4-5个字符一个token
-
-    // 移除英文后计算中文和其他字符
-    const nonEngText = text.replace(engPattern, '');
-
-    // 中文字符通常1个字约等于1个token，标点符号和特殊字符按比例计算
-    const chineseChars = nonEngText.length;
-    const chineseTokens = chineseChars * 0.85; // 中文字符约1:1转换为token，但有些优化
-
-    // 合并计算结果
-    const estimatedTokens = Math.ceil(engTokens + chineseTokens + codeBlockCount);
-
-    return estimatedTokens;
-}
-
-/**
 /**
  * 判断指定楼层在隐藏配置下是否被隐藏（支持离散楼层列表）
  * @param {number} floor - 楼层编号 (1-indexed)
@@ -1616,50 +1541,15 @@ export function calculateConversationStats(conversation, hideSummaryConfig) {
         let msgThinkTokens = 0;
 
         // — 为什么这么写 —
-        // 拆分 AI 消息中的思考过程（<thinking>标签 或 reasoning_content）与正文内容，
-        // 精准单独计算思考过程与正文部分的字符数与 Tokens
+        // 统一复用 token-stats.js 中的 splitAssistantTokens，确保会话徽章、思考区标题与消息页脚三处口径完全一致
         if (message.role === 'assistant') {
-            let thinkText = '';
-            if (message.reasoning_content && typeof message.reasoning_content === 'string') {
-                thinkText = message.reasoning_content;
-            } else if (Array.isArray(message.reasoningParts) && message.reasoningParts.length > 0) {
-                thinkText = message.reasoningParts.map(p => p.content || '').join('\n');
-            } else {
-                const thinkMatch = rawContent.match(/<(?:thinking|think)>([\s\S]*?)<\/(?:thinking|think)>/i);
-                if (thinkMatch) {
-                    thinkText = thinkMatch[1] || '';
-                }
-            }
-
-            // 正文内容（剥离思考标签）
-            const mainText = rawContent.replace(/<(?:thinking|think)>[\s\S]*?<\/(?:thinking|think)>/gi, '');
-            msgMainChars = mainText.length;
-            msgThinkChars = thinkText ? thinkText.length : 0;
+            const split = splitAssistantTokens(message);
+            msgMainChars = split.mainChars;
+            msgThinkChars = split.thinkChars;
             msgCharCount = msgMainChars + msgThinkChars;
-
-            // 分别计算正文与思考过程的估算 Tokens
-            const calcMainTokens = countTokens(mainText);
-            const calcThinkTokens = thinkText ? countTokens(thinkText) : 0;
-            const calcTotalTokens = calcMainTokens + calcThinkTokens;
-
-            // — 为什么这么写 —
-            // 当具备官方权威 usage (message.stats.tokenCount) 时，按估算出的正文与思考 Token 比例做“按权等比例分配 (Proportional Allocation)”。
-            // 确保 正文Token + 思考Token 绝对 100% 刚好等于官方总Token，不会出现倒扣为0或相加不相等的数学矛盾。
-            if (message.stats && typeof message.stats.tokenCount === 'number' && message.stats.tokenCount > 0) {
-                const officialTotal = message.stats.tokenCount;
-                if (calcTotalTokens > 0) {
-                    msgMainTokens = Math.round(officialTotal * (calcMainTokens / calcTotalTokens));
-                    msgThinkTokens = officialTotal - msgMainTokens;
-                } else {
-                    msgMainTokens = officialTotal;
-                    msgThinkTokens = 0;
-                }
-                msgTokenCount = officialTotal;
-            } else {
-                msgMainTokens = calcMainTokens;
-                msgThinkTokens = calcThinkTokens;
-                msgTokenCount = calcTotalTokens;
-            }
+            msgMainTokens = split.mainTokens;
+            msgThinkTokens = split.thinkTokens;
+            msgTokenCount = split.totalTokens;
         } else {
             // 用户消息（全算作正文）
             msgMainChars = rawContent.length;
@@ -1862,26 +1752,13 @@ export function calculateConversationStats(conversation, hideSummaryConfig) {
         }
     }
 
-    // 4. 统计数据库上下文 (DB Context)
+    // 4. 统计数据库上下文 (DB Context，与 api-common.js 共用同一构造器保证统计零偏差)
     let dbContextCharacters = 0;
     let dbContextTokens = 0;
-    if (conversation.dbId && conversation.dbSelections && conversation.dbSelections[conversation.dbId]) {
-        const selectedTables = conversation.dbSelections[conversation.dbId];
-        if (Array.isArray(selectedTables) && selectedTables.length > 0) {
-            let contextContent = `【当前数据库上下文】\n已选数据表：${selectedTables.join(', ')}\n\n`;
-            if (conversation.dbTableInfos) {
-                const structures = selectedTables
-                    .filter(name => conversation.dbTableInfos[name])
-                    .map(name => `表名: ${name}\n表结构信息:\n${conversation.dbTableInfos[name]}`)
-                    .join('\n\n');
-                if (structures) {
-                    contextContent += `【数据表详细结构】\n${structures}\n\n`;
-                }
-            }
-            contextContent += `指令：请根据上述提供的表结构回答问题或生成 SQL。如果对任何字段的含义不明确，或者发现有任何可能影响 SQL 执行结果准确性的问题（如关联关系不明、数据类型歧义等），你必须先提出疑问，禁止直接生成可能错误的 SQL，请等待用户补充信息。`;
-            dbContextCharacters = contextContent.length;
-            dbContextTokens = countTokens(contextContent);
-        }
+    const dbContextContent = buildDbContextSystemPrompt(conversation);
+    if (dbContextContent) {
+        dbContextCharacters = dbContextContent.length;
+        dbContextTokens = countTokens(dbContextContent);
     }
 
     // 5. 统计 MCP 工具描述 (MCP Tools)（优先从当前目标会话专属勾选中统计）

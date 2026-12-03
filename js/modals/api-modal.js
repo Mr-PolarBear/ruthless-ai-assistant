@@ -44,6 +44,7 @@ export function resetApiEditForm() {
         dom.apiEditParamMinP.value = gp.min_p;
         if (dom.apiEditParamMinPValue) dom.apiEditParamMinPValue.textContent = gp.min_p;
         dom.apiEditParamMaxTokens.value = gp.max_tokens;
+        if (dom.apiEditParamReasoningProtocol) dom.apiEditParamReasoningProtocol.value = 'reasoning_effort';
         if (dom.apiEditParamStream) dom.apiEditParamStream.checked = state.appSettings.streamMode !== false;
     }
     

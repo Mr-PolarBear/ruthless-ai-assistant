@@ -16,6 +16,9 @@ import {
 import { closeModalWithAnimation } from '../modal-events.js?v=temp';
 import { handleFetchModels } from '../main.js?v=temp';
 import { DraggableList } from '../draggable-list.js?v=temp';
+import { notify } from '../ui-updater.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
+import { syncReasoningEffortSelector } from '../reasoning-effort-manager.js?v=temp';
 
 let lastApiCopyTime = 0;
 let apiEndpointDragInstance = null;
@@ -117,19 +120,19 @@ export function setupAPIEvents() {
     });
 }
 
-function handleApiListActions(e) {
+async function handleApiListActions(e) {
     const button = e.target.closest('button');
     if (!button) return;
     const id = button.dataset.id;
     
     if (button.classList.contains('api-copy-btn')) {
         if (Date.now() - lastApiCopyTime < 1000) {
-            alert('请勿频繁点击复制！');
+            notify.warning('请勿频繁点击复制！');
             return;
         }
         lastApiCopyTime = Date.now();
         const apiToCopy = state.apiEndpoints[id];
-        if (confirm(`确定要复制API "${apiToCopy.name}" 吗？`)) {
+        if (await showConfirm({ title: '复制 API', message: `确定要复制API "${apiToCopy.name}" 吗？`, confirmText: '复制', danger: false })) {
             const newApi = JSON.parse(JSON.stringify(apiToCopy));
             newApi.id = `api_${Date.now()}`;
             newApi.name = `${apiToCopy.name}_copy1`;
@@ -147,7 +150,7 @@ function handleApiListActions(e) {
         }
     } else if (button.classList.contains('api-edit-btn')) {
         const api = state.apiEndpoints[id];
-        if (!api) return alert('未找到API数据');
+        if (!api) return notify.error('未找到API数据');
         dom.apiEditIdInput.value = api.id;
         dom.apiEditNameInput.value = api.name;
         dom.apiEditTypeSelector.value = api.type;
@@ -190,6 +193,9 @@ function handleApiListActions(e) {
             dom.apiEditParamMinPValue.textContent = dom.apiEditParamMinP.value;
             
             dom.apiEditParamMaxTokens.value = api.modelParams.max_tokens !== undefined ? api.modelParams.max_tokens : -1;
+            if (dom.apiEditParamReasoningProtocol) {
+                dom.apiEditParamReasoningProtocol.value = api.modelParams.reasoningProtocol || api.reasoningProtocol || 'reasoning_effort';
+            }
             dom.apiEditParamStream.checked = api.modelParams.streamMode !== false;
         } else {
             dom.apiEditCustomParamsToggle.checked = false;
@@ -208,13 +214,16 @@ function handleApiListActions(e) {
             dom.apiEditParamMinP.value = gp.min_p;
             dom.apiEditParamMinPValue.textContent = gp.min_p;
             dom.apiEditParamMaxTokens.value = gp.max_tokens;
+            if (dom.apiEditParamReasoningProtocol) {
+                dom.apiEditParamReasoningProtocol.value = api.reasoningProtocol || 'reasoning_effort';
+            }
             dom.apiEditParamStream.checked = state.appSettings.streamMode !== false;
         }
         
         toggleApiEditFormFields(api.type);
         openApiEditModal();
     } else if (button.classList.contains('api-delete-btn')) {
-        if (confirm(`确定要删除API "${state.apiEndpoints[id].name}" 吗？`)) {
+        if (await showConfirm({ title: '删除 API', message: `确定要删除API "${state.apiEndpoints[id].name}" 吗？`, confirmText: '删除', danger: true })) {
             delete state.apiEndpoints[id];
             saveToLocalStorage();
             renderApiEndpointsList();
@@ -256,7 +265,7 @@ function handleApiEditPresetClick(e) {
 function handleApiEditFetchModels() {
     const url = dom.apiEditUrlInput.value.trim();
     const key = dom.apiEditKeyInput.value.trim();
-    if (!url) return alert('请先填写API URL');
+    if (!url) return notify.warning('请先填写API URL');
     handleFetchModels(url, key, dom.apiEditModelInput);
 }
 
@@ -267,7 +276,7 @@ function isValidApiUrl(url) {
         urlToCheck = url.substring(protocolIndex + 3);
     }
     if (urlToCheck.includes('//')) {
-        alert('API URL 格式不正确，路径中不能包含连续的斜杠 (//)。');
+        notify.warning('API URL 格式不正确，路径中不能包含连续的斜杠 (//)。');
         return false;
     }
     return true;
@@ -281,9 +290,9 @@ function saveApiEndpoint() {
     const model = dom.apiModelInput.value.trim();
     const key = dom.apiKeyInput.value.trim();
 
-    if (!name || !url) return alert('名称和URL不能为空！');
+    if (!name || !url) return notify.warning('名称和URL不能为空！');
     if (!isValidApiUrl(url)) return;
-    if (type === 'openai-compatible' && !model) return alert('OpenAI兼容类型需要填写模型名称。');
+    if (type === 'openai-compatible' && !model) return notify.warning('OpenAI兼容类型需要填写模型名称。');
 
     const endpointId = id || `api_${Date.now()}`;
     
@@ -317,9 +326,9 @@ function saveApiEditEndpoint() {
     const model = dom.apiEditModelInput.value.trim();
     const key = dom.apiEditKeyInput.value.trim();
 
-    if (!name || !url) return alert('名称和URL不能为空！');
+    if (!name || !url) return notify.warning('名称和URL不能为空！');
     if (!isValidApiUrl(url)) return;
-    if (type === 'openai-compatible' && !model) return alert('OpenAI兼容类型需要填写模型名称。');
+    if (type === 'openai-compatible' && !model) return notify.warning('OpenAI兼容类型需要填写模型名称。');
 
     const endpointId = id || `api_${Date.now()}`;
     
@@ -354,15 +363,22 @@ function saveApiEditEndpoint() {
             enableMinP: dom.apiEditParamEnableMinP.checked,
             min_p: parseFloat(dom.apiEditParamMinP.value),
             max_tokens: parseInt(dom.apiEditParamMaxTokens.value, 10),
+            reasoningProtocol: dom.apiEditParamReasoningProtocol ? dom.apiEditParamReasoningProtocol.value : 'reasoning_effort',
             streamMode: dom.apiEditParamStream.checked
         };
+        endpointConfig.reasoningProtocol = endpointConfig.modelParams.reasoningProtocol;
     } else {
         endpointConfig.modelParams = null;
+        // 保留快捷面板为该端点记住的思考协议
+        if (state.apiEndpoints[endpointId]?.reasoningProtocol) {
+            endpointConfig.reasoningProtocol = state.apiEndpoints[endpointId].reasoningProtocol;
+        }
     }
     
     state.apiEndpoints[endpointId] = endpointConfig;
     saveToLocalStorage();
     renderApiEndpointsList();
     populateApiSelector();
+    syncReasoningEffortSelector(state.currentConversationId ? state.conversations[state.currentConversationId] : null);
     closeModalWithAnimation(dom.apiEditModal, closeApiEditModal);
 }

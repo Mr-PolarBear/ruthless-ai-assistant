@@ -5,6 +5,7 @@
 
 import { dom } from './dom.js?v=temp';
 import { openSyncModal } from './modals/sync-modal.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 import { state } from './state.js?v=temp';
 import { processAndFilterMessages, getWorldBookContent, buildApiRequest } from './api-common.js?v=temp';
 import {
@@ -40,6 +41,8 @@ import { saveConversation } from './db.js?v=temp';
 import { closeSidebarMobile } from './ui-events.js?v=temp';
 import { updateStoragePersistenceUI } from './services/storage-persistence.js?v=temp';
 import { normalizeRealtimeConfig } from './services/realtime-mode.js?v=temp';
+import { BACKUP_TYPE, isZipFile, parseBackupZip, readSingleConversationJson, restoreSingleConversationAvatars } from './services/backup-archive.js?v=temp';
+import { openRestoreBackupModal } from './modals/full-backup-modal.js?v=temp';
 import {
     DEFAULT_PROMPT_RECURSIVE,
     DEFAULT_PROMPT_APPEND,
@@ -401,8 +404,8 @@ function setupHideSummaryModal() {
             });
 
             // 删除单张卡片
-            cardEl.querySelector('.summary-append-card-del-btn').addEventListener('click', () => {
-                if (confirm(`确定要删除第 ${index + 1} 个记忆片段吗？`)) {
+            cardEl.querySelector('.summary-append-card-del-btn').addEventListener('click', async () => {
+                if (await showConfirm({ title: '删除记忆片段', message: `确定要删除第 ${index + 1} 个记忆片段吗？`, confirmText: '删除', danger: true })) {
                     summaryList.splice(index, 1);
                     const convId = state.currentConversationId;
                     const config = normalizeHideSummaryConfig(getHideSummaryForConversation(convId));
@@ -887,7 +890,7 @@ function setupHideSummaryModal() {
 
     // 恢复该模式默认提示词按钮
     if (dom.hideSummaryResetPromptBtn) {
-        dom.hideSummaryResetPromptBtn.addEventListener('click', () => {
+        dom.hideSummaryResetPromptBtn.addEventListener('click', async () => {
             const defaultPrompt = getDefaultPromptForMode(currentMemoryMode);
             const modeName = currentMemoryMode === 'recursive' ? '递归滚动' : currentMemoryMode === 'append' ? '列表拼接' : '结构双表';
 
@@ -898,7 +901,7 @@ function setupHideSummaryModal() {
                 return;
             }
 
-            if (!confirm(`确定要恢复【${modeName}】的官方默认提示词吗？\n当前已编辑的提示词将被覆盖。`)) {
+            if (!await showConfirm({ title: '恢复默认提示词', message: `确定要恢复【${modeName}】的官方默认提示词吗？\n当前已编辑的提示词将被覆盖。`, confirmText: '恢复默认', danger: true })) {
                 return;
             }
 
@@ -1330,9 +1333,15 @@ function setupHideSummaryModal() {
     }
 
     // 统一的隐藏与总结弹窗安全关闭逻辑（含正在生成中的拦截与确认）
-    handleHideSummaryModalClose = function() {
+    handleHideSummaryModalClose = async function() {
         if (dom.hideSummaryStartBtn && dom.hideSummaryStartBtn.dataset.summarizing === '1') {
-            const shouldClose = confirm('正在总结，是否停止并关闭弹窗？');
+            const shouldClose = await showConfirm({
+                title: '停止总结',
+                message: '正在总结，是否停止并关闭弹窗？',
+                confirmText: '停止并关闭',
+                cancelText: '继续总结',
+                danger: true
+            });
             if (!shouldClose) return;
             if (window._hideSummaryAbort) window._hideSummaryAbort.abort();
         }
@@ -1638,13 +1647,13 @@ function setupQuickHideModal() {
     }
     // 批量隐藏（将 1 至 floor 楼全部加入隐藏集合）
     if (dom.quickHideConfirmBtn) {
-        dom.quickHideConfirmBtn.addEventListener('click', () => {
+        dom.quickHideConfirmBtn.addEventListener('click', async () => {
             const floor = parseInt(dom.quickHideModal.dataset.floor, 10);
             const conv = state.conversations[state.currentConversationId];
             if (floor && conv) {
                 // — 为什么这么写 —
                 // 增加二次确认框，避免用户在移动端或快速点击时误将大范围历史楼层批量隐藏
-                if (!confirm(`确定要将第 1 楼至第 ${floor} 楼全部标记为隐藏吗？`)) {
+                if (!await showConfirm({ title: '批量隐藏楼层', message: `确定要将第 1 楼至第 ${floor} 楼全部标记为隐藏吗？`, confirmText: '隐藏', danger: false })) {
                     return;
                 }
 
@@ -1673,7 +1682,7 @@ function setupQuickHideModal() {
     }
     // 区间快捷隐藏（将指定的 start 至 end 楼层增量加入隐藏集合，绝对不影响已有隐藏楼层）
     if (dom.quickHideRangeBtn) {
-        dom.quickHideRangeBtn.addEventListener('click', () => {
+        dom.quickHideRangeBtn.addEventListener('click', async () => {
             const conv = state.conversations[state.currentConversationId];
             if (!conv) return;
             const activeBranch = conv.branches ? conv.branches[conv.activeBranchIndex] : [];
@@ -1689,7 +1698,7 @@ function setupQuickHideModal() {
 
             // — 为什么这么写 —
             // 增加防误触二次确认框，避免用户误点击导致大范围楼层被批量标记隐藏
-            if (!confirm(`确定要将第 ${start} 楼至第 ${end} 楼全部标记为隐藏吗？`)) {
+            if (!await showConfirm({ title: '批量隐藏楼层', message: `确定要将第 ${start} 楼至第 ${end} 楼全部标记为隐藏吗？`, confirmText: '隐藏', danger: false })) {
                 return;
             }
 
@@ -1718,10 +1727,10 @@ function setupQuickHideModal() {
         });
     }
     if (dom.quickHideResetBtn) {
-        dom.quickHideResetBtn.addEventListener('click', () => {
+        dom.quickHideResetBtn.addEventListener('click', async () => {
             // — 为什么这么写 —
             // 增加二次确认框，避免误点清空当前会话已配置的所有隐藏标记
-            if (!confirm('确定要取消并清除当前分支的所有隐藏标记吗？')) {
+            if (!await showConfirm({ title: '清除隐藏标记', message: '确定要取消并清除当前分支的所有隐藏标记吗？', confirmText: '清除', danger: true })) {
                 return;
             }
 
@@ -1750,6 +1759,8 @@ function setupDataImportExport() {
     // A temporary store for the parsed conversation data from the uploaded file
     let parsedConversations = [];
     let parsedBundleMetadata = {};
+    // 单会话 zip 的已解析包（确认导入时再写回其中的头像）
+    let pendingAvatarZip = null;
 
     // --- Event Listeners for the new UI ---
 
@@ -1762,100 +1773,129 @@ function setupDataImportExport() {
 
     // 2. Hidden file input handles the file reading and processing
     if (dom.importConversationFileInput) {
-        dom.importConversationFileInput.addEventListener('change', (event) => {
+        dom.importConversationFileInput.addEventListener('change', async (event) => {
             const file = event.target.files[0];
             if (!file) return;
-            if (file.type !== 'application/json') {
-                alert('请选择一个.json文件！');
+            pendingAvatarZip = null;
+
+            // — 为什么这么写 —
+            // 新版导出可能是 zip：全量备份包转交恢复弹窗；单会话 zip 取出会话 JSON 走原有预览流程，
+            // 头像在用户点击“导入选中”时才写入，避免取消导入后残留无主头像。
+            if (isZipFile(file)) {
+                event.target.value = '';
+                try {
+                    const parsed = await parseBackupZip(file);
+                    if (parsed.manifest.type === BACKUP_TYPE.FULL) {
+                        openRestoreBackupModal(parsed);
+                        return;
+                    }
+                    const jsonText = await readSingleConversationJson(parsed);
+                    pendingAvatarZip = parsed;
+                    previewImportText(jsonText);
+                } catch (err) {
+                    console.error('解析 zip 导入包失败:', err);
+                    notify.error(`文件解析失败: ${err.message}`, 5000);
+                }
+                return;
+            }
+
+            if (file.type !== 'application/json' && !file.name.toLowerCase().endsWith('.json')) {
+                notify.warning('请选择一个 .json 或 .zip 文件！');
                 return;
             }
 
             const reader = new FileReader();
 
             reader.onload = (e) => {
-                const importData = e.target.result;
                 event.target.value = ''; // Clear the file input for re-upload
-
-                showLoadingOverlay('正在解析文件...');
-
-                setTimeout(() => { // Use setTimeout to allow UI to update with loading overlay
-                    try {
-                        const parsedData = JSON.parse(importData);
-                        let conversationsToDisplay = [];
-
-                        // 提取顶级全量 bundle 元数据（如全量导出的 worldBook 与 hideSummary 及 regexRules、sessionRegexRules）
-                        parsedBundleMetadata = {
-                            worldBook: parsedData.worldBook || null,
-                            hideSummary: parsedData.hideSummary || null,
-                            regexRules: parsedData.regexRules || null,
-                            sessionRegexRules: parsedData.sessionRegexRules || null
-                        };
-
-                        if (parsedData.conversations && typeof parsedData.conversations === 'object') {
-                            conversationsToDisplay = Object.values(parsedData.conversations);
-                        } else if (parsedData.id && parsedData.branches) {
-                            conversationsToDisplay.push(parsedData);
-                        } else {
-                            throw new Error('无效的会话数据格式');
-                        }
-
-                        if (conversationsToDisplay.length === 0) {
-                            alert('没有找到可导入的会话。');
-                            hideLoadingOverlay();
-                            return;
-                        }
-
-                        // Store parsed data for later use
-                        parsedConversations = conversationsToDisplay;
-
-                        // Populate the list
-                        const listContainer = document.getElementById('import-conversation-list');
-                        listContainer.innerHTML = ''; // Clear previous list
-
-                        conversationsToDisplay.forEach((conv, index) => {
-                            const listItem = document.createElement('div');
-                            listItem.className = 'import-conversation-list-item';
-                            listItem.dataset.index = index;
-
-                            const title = conv.title || `对话 ${index + 1}`;
-                            const hasRt = !!(conv && conv.realtimeMode && (typeof conv.realtimeMode === 'object' || typeof conv.realtimeMode === 'string') && normalizeRealtimeConfig(conv.realtimeMode).enabled);
-                            const rtBadge = hasRt ? `<span style="font-size: 10px; color: var(--success-color, #10b981); background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 3px; padding: 0 4px; margin-left: 6px; flex-shrink: 0;" title="包含实时模式时间与历法配置">实时</span>` : '';
-
-                            listItem.innerHTML = `
-                                <input type="checkbox" class="import-item-checkbox" data-index="${index}">
-                                <span class="import-conversation-list-item-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
-                                ${rtBadge}
-                            `;
-                            listContainer.appendChild(listItem);
-                        });
-
-                        // Update count
-                        document.getElementById('import-conversation-count').textContent = `${conversationsToDisplay.length} 个对话`;
-
-                        // Show the preview container and import button
-                        document.getElementById('import-preview-container').style.display = 'flex';
-                        document.getElementById('import-selected-conversations-btn').style.display = 'inline-block';
-
-                        // Reset preview
-                        document.getElementById('import-conversation-preview').innerHTML = '<p class="settings-hint">点击左侧列表中的标题以预览内容</p>';
-
-                        // Reset select-all checkbox
-                        document.getElementById('import-select-all-checkbox').checked = false;
-
-                    } catch (err) {
-                        alert(`文件解析失败: ${err.message}`);
-                        console.error("File parsing error:", err);
-                    } finally {
-                        hideLoadingOverlay();
-                    }
-                }, 10); // A small delay to ensure loading screen shows up before potential freeze
+                previewImportText(e.target.result);
             };
 
             reader.onerror = () => {
-                alert(`读取文件 ${file.name} 时出错`);
+                notify.error(`读取文件 ${file.name} 时出错`);
             };
             reader.readAsText(file);
         });
+    }
+
+    /**
+     * 解析会话导入文本并渲染左侧预览列表（JSON 文件与单会话 zip 共用）
+     * @param {string} importData - 会话 JSON 文本
+     */
+    function previewImportText(importData) {
+        showLoadingOverlay('正在解析文件...');
+
+        setTimeout(() => { // Use setTimeout to allow UI to update with loading overlay
+            try {
+                const parsedData = JSON.parse(importData);
+                let conversationsToDisplay = [];
+
+                // 提取顶级全量 bundle 元数据（如全量导出的 worldBook 与 hideSummary 及 regexRules、sessionRegexRules）
+                parsedBundleMetadata = {
+                    worldBook: parsedData.worldBook || null,
+                    hideSummary: parsedData.hideSummary || null,
+                    regexRules: parsedData.regexRules || null,
+                    sessionRegexRules: parsedData.sessionRegexRules || null
+                };
+
+                if (parsedData.conversations && typeof parsedData.conversations === 'object') {
+                    conversationsToDisplay = Object.values(parsedData.conversations);
+                } else if (parsedData.id && parsedData.branches) {
+                    conversationsToDisplay.push(parsedData);
+                } else {
+                    throw new Error('无效的会话数据格式');
+                }
+
+                if (conversationsToDisplay.length === 0) {
+                    notify.warning('没有找到可导入的会话。');
+                    hideLoadingOverlay();
+                    return;
+                }
+
+                // Store parsed data for later use
+                parsedConversations = conversationsToDisplay;
+
+                // Populate the list
+                const listContainer = document.getElementById('import-conversation-list');
+                listContainer.innerHTML = ''; // Clear previous list
+
+                conversationsToDisplay.forEach((conv, index) => {
+                    const listItem = document.createElement('div');
+                    listItem.className = 'import-conversation-list-item';
+                    listItem.dataset.index = index;
+
+                    const title = conv.title || `对话 ${index + 1}`;
+                    const hasRt = !!(conv && conv.realtimeMode && (typeof conv.realtimeMode === 'object' || typeof conv.realtimeMode === 'string') && normalizeRealtimeConfig(conv.realtimeMode).enabled);
+                    const rtBadge = hasRt ? `<span style="font-size: 10px; color: var(--success-color, #10b981); background: rgba(16, 185, 129, 0.12); border: 1px solid rgba(16, 185, 129, 0.3); border-radius: 3px; padding: 0 4px; margin-left: 6px; flex-shrink: 0;" title="包含实时模式时间与历法配置">实时</span>` : '';
+
+                    listItem.innerHTML = `
+                        <input type="checkbox" class="import-item-checkbox" data-index="${index}">
+                        <span class="import-conversation-list-item-title" title="${escapeHtml(title)}">${escapeHtml(title)}</span>
+                        ${rtBadge}
+                    `;
+                    listContainer.appendChild(listItem);
+                });
+
+                // Update count
+                document.getElementById('import-conversation-count').textContent = `${conversationsToDisplay.length} 个对话`;
+
+                // Show the preview container and import button
+                document.getElementById('import-preview-container').style.display = 'flex';
+                document.getElementById('import-selected-conversations-btn').style.display = 'inline-block';
+
+                // Reset preview
+                document.getElementById('import-conversation-preview').innerHTML = '<p class="settings-hint">点击左侧列表中的标题以预览内容</p>';
+
+                // Reset select-all checkbox
+                document.getElementById('import-select-all-checkbox').checked = false;
+
+            } catch (err) {
+                notify.error(`文件解析失败: ${err.message}`, 5000);
+                console.error("File parsing error:", err);
+            } finally {
+                hideLoadingOverlay();
+            }
+        }, 10); // A small delay to ensure loading screen shows up before potential freeze
     }
 
     // 3. "全选" checkbox
@@ -1925,7 +1965,7 @@ function setupDataImportExport() {
                 .map(cb => parseInt(cb.dataset.index, 10));
 
             if (selectedIndices.length === 0) {
-                alert('请至少选择一个要导入的对话。');
+                notify.warning('请至少选择一个要导入的对话。');
                 return;
             }
 
@@ -1933,6 +1973,11 @@ function setupDataImportExport() {
 
             showLoadingOverlay('正在导入选中的会话...');
             try {
+                // 单会话 zip：先写回头像，保证导入后切换会话即可正常渲染头像
+                if (pendingAvatarZip) {
+                    await restoreSingleConversationAvatars(pendingAvatarZip);
+                    pendingAvatarZip = null;
+                }
                 const result = await importConversations(conversationsToImport, parsedBundleMetadata);
                 const lastImportedId = typeof result === 'string' ? result : (result && result.lastImportedId);
                 if (lastImportedId) {
@@ -1958,7 +2003,7 @@ function setupDataImportExport() {
                 }
             } catch (e) {
                 console.error("导入配置时出错:", e);
-                alert(`导入配置失败: ${e.message}`);
+                notify.error(`导入配置失败: ${e.message}`, 5000);
             }
         });
     }
@@ -1972,7 +2017,7 @@ function setupDataImportExport() {
             const file = event.target.files[0];
             if (!file) return;
             if (file.type !== 'application/json') {
-                alert('请选择一个.json文件！');
+                notify.warning('请选择一个.json文件！');
                 return;
             }
             const reader = new FileReader();
@@ -1981,7 +2026,7 @@ function setupDataImportExport() {
                 event.target.value = '';
             };
             reader.onerror = () => {
-                alert(`读取文件 ${file.name} 时出错`);
+                notify.error(`读取文件 ${file.name} 时出错`);
             };
             reader.readAsText(file);
         });
@@ -2121,7 +2166,7 @@ function updateHideSummaryCharCounters() {
 function showSystemPromptModal() {
     const conv = state.conversations[state.currentConversationId];
     if (!conv) {
-        alert('请先创建一个会话！');
+        notify.warning('请先创建一个会话！');
         return;
     }
 
@@ -2285,7 +2330,7 @@ async function handleStartSummary() {
     const convId = state.currentConversationId;
     const conv = state.conversations[convId];
     if (!conv) {
-        alert('无法进行总结，未找到当前会话。');
+        notify.error('无法进行总结，未找到当前会话。');
         return;
     }
 
@@ -2307,7 +2352,7 @@ async function handleStartSummary() {
     const visibleMessages = getVisibleMessagesForSummary(activeBranch, hideConfig);
 
     if (visibleMessages.length === 0) {
-        alert('当前分支中没有可见（未隐藏）的消息可供总结。');
+        notify.warning('当前分支中没有可见（未隐藏）的消息可供总结。');
         return;
     }
 
@@ -2455,13 +2500,13 @@ async function handleSaveSummary() {
     if (mode === 'recursive') {
         const summary = dom.hideSummaryResult.value;
         if (!summary.trim()) {
-            alert('总结内容不能为空。');
+            notify.warning('总结内容不能为空。');
             return;
         }
         await applySummaryResult(convId, summary, lastSummarizedItems, dropFloors, '手动保存');
     } else if (mode === 'append') {
         if (!config.summaryList || config.summaryList.length === 0) {
-            alert('暂无记忆片段可保存。');
+            notify.warning('暂无记忆片段可保存。');
             return;
         }
         const text = formatSummaryListToText(config.summaryList);
@@ -2472,7 +2517,7 @@ async function handleSaveSummary() {
         }
         const tablesMd = formatTablesToMarkdown(config.tableData?.eventHistory, config.tableData?.characterInfo);
         if (!tablesMd.trim()) {
-            alert('表格内容不能为空。');
+            notify.warning('表格内容不能为空。');
             return;
         }
         const conv = state.conversations[convId];

@@ -443,6 +443,8 @@ export {
     getAllConversationIds,
     getIndexedDBUsage,
     DB_CONNECTIONS_STORE,
+    AVATARS_STORE,
+    CONVERSATIONS_STORE,
     WORLDBOOK_STORE,
     saveWorldBookEntryToDB,
     deleteWorldBookEntryFromDB,

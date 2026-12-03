@@ -11,6 +11,7 @@ import { regexPatterns } from './regex.js?v=temp';
 import { escapeHtml } from './utils.js?v=temp';
 import { toggleConvSelection } from './batch-delete.js?v=temp';
 import { draftManager } from './services/draft-manager.js?v=temp';
+import { showConfirm } from './modals/app-dialog.js?v=temp';
 
 /**
  * Renders the conversation history list in the sidebar.
@@ -277,7 +278,7 @@ function createHistoryItem(convId, conv) {
         ${checkboxHtml}
         ${avatarHtml}
         <div class="history-item-main">
-            <div class="history-item-title" title="${escapeHtml(conv.title)}">${draftTagHtml}${escapeHtml(conv.title)}</div>
+            <div class="history-item-title" title="${escapeHtml(conv.title || '未命名会话')}">${draftTagHtml}${escapeHtml(conv.title || '未命名会话')}</div>
         </div>
         ${actionsHtml}
     `;
@@ -604,7 +605,12 @@ export function renderHistoryTrash() {
         const permBtn = item.querySelector('.permanent-delete');
         permBtn.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (!confirm(`确定要彻底删除会话「${conv.title || '未命名'}」吗？此操作无法撤销。`)) return;
+            if (!(await showConfirm({
+                title: '彻底删除会话',
+                message: `确定要彻底删除会话「${conv.title || '未命名'}」吗？此操作无法撤销。`,
+                confirmText: '彻底删除',
+                danger: true
+            }))) return;
             const { trashManager } = await import('./services/trash-manager.js?v=temp');
             await trashManager.permanentDelete(conv.id);
         });

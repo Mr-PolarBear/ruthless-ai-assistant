@@ -14,6 +14,9 @@ import { renderChatMessages } from '../renderer.js?v=temp';
 import { updateSessionTokenBadge } from '../ui-updater.js?v=temp';
 import { DraggableList } from '../draggable-list.js?v=temp';
 import { initRegexExamplesModal } from '../modals/regex-examples-modal.js?v=temp';
+import { notify } from '../ui-updater.js?v=temp';
+import { showAlert } from '../modals/app-dialog.js?v=temp';
+import { showConfirm } from '../modals/app-dialog.js?v=temp';
 
 let lastRegexCopyTime = 0;
 let regexRuleDragInstance = null;
@@ -143,7 +146,7 @@ function saveRegexRule() {
 
     // 系统默认规则禁止直接保存覆盖防御拦截
     if (id && DEFAULT_REGEX_RULES && Object.prototype.hasOwnProperty.call(DEFAULT_REGEX_RULES, id)) {
-        alert('系统默认规则不可直接修改！如需定制，请复制到自定义全局规则区。');
+        showAlert({ title: '无法修改默认规则', message: '系统默认规则不可直接修改！如需定制，请复制到自定义全局规则区。', type: 'warning' });
         return;
     }
 
@@ -165,16 +168,16 @@ function saveRegexRule() {
     const scopeTypeRadio = document.querySelector('input[name="regex-scope-type"]:checked');
     const scopeType = scopeTypeRadio ? scopeTypeRadio.value : 'global';
 
-    if (!name || !find) return alert('规则名称和查找内容不能为空！');
+    if (!name || !find) return notify.warning('规则名称和查找内容不能为空！');
 
     if (scopeType === 'session' && !state.currentConversationId) {
-        return alert('当前未选择任何会话，无法创建会话专属规则！请先选择或新建一个会话。');
+        return showAlert({ title: '无法创建会话规则', message: '当前未选择任何会话，无法创建会话专属规则！请先选择或新建一个会话。', type: 'warning' });
     }
 
     try {
         new RegExp(find);
     } catch (e) {
-        return alert(`无效的正则表达式: ${e.message}`);
+        return notify.warning(`无效的正则表达式: ${e.message}`);
     }
 
     const ruleId = id || `regex_${Date.now()}`;
@@ -215,7 +218,7 @@ function saveRegexRule() {
 
 let currentTargetRuleForCopy = null;
 
-function handleRegexListActions(e) {
+async function handleRegexListActions(e) {
     const target = e.target;
     const button = target.closest('button');
     const switchInput = target.closest('.regex-toggle-switch input');
@@ -260,10 +263,10 @@ function handleRegexListActions(e) {
         } else if (button.classList.contains('regex-delete-btn')) {
             // 系统默认规则禁止删除防御拦截
             if (DEFAULT_REGEX_RULES && Object.prototype.hasOwnProperty.call(DEFAULT_REGEX_RULES, id)) {
-                alert('系统默认规则不可删除！');
+                notify.warning('系统默认规则不可删除！');
                 return;
             }
-            if (confirm(`确定要删除规则 "${state.regexRules[id]?.name || ''}" 吗？`)) {
+            if (await showConfirm({ title: '删除正则规则', message: `确定要删除规则 "${state.regexRules[id]?.name || ''}" 吗？`, confirmText: '删除', danger: true })) {
                 delete state.regexRules[id];
                 saveToLocalStorage();
                 renderRegexRulesList();
@@ -440,7 +443,7 @@ function openCopyToSessionModal(rule) {
         const selectedConvIds = Array.from(checkedBoxes).map(cb => cb.value);
 
         if (selectedConvIds.length === 0) {
-            alert('请至少选择一个目标会话！');
+            notify.warning('请至少选择一个目标会话！');
             return;
         }
 

@@ -1,6 +1,23 @@
 /* --- Responsive Design (Mobile & Tablet) --- */
 @media (max-width: 768px) {
 
+    /* 移动端高分屏字体扎实度增强：
+       1. font-weight 显式锁定为 500 (中黑体 Medium)，触发系统层级饱满字重（iOS 苹方中黑 / 安卓思源中黑 / 澎湃 MiSans）；
+       2. 关闭移动端强制削细像素的灰度抗锯齿，恢复文字边缘自然饱满度，根治手机字体过细、发虚问题。
+    */
+    body {
+        font-weight: 500;
+        -webkit-font-smoothing: subpixel-antialiased;
+        -moz-osx-font-smoothing: auto;
+    }
+
+    .message-content,
+    .message-text,
+    #message-input,
+    .user-message-text {
+        font-weight: 500;
+    }
+
     /* --- App Container & Dynamic Viewport Height --- */
     #app {
         height: 100vh;

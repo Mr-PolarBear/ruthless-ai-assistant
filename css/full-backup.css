@@ -1,0 +1,342 @@
+/* ==========================================================================
+   全量 zip 备份 / 备份包恢复弹窗样式（复用 .modal-overlay 主题变量，9 套主题与深浅色自适应）
+   ========================================================================== */
+
+/* 需高于设置弹窗（1000），同时低于全局 Toast（10000），保证弹窗打开时错误提示仍可见 */
+.full-backup-overlay {
+    z-index: 9990;
+}
+
+.full-backup-dialog {
+    width: 95%;
+    max-width: 600px;
+}
+
+.full-backup-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+}
+
+.full-backup-title svg {
+    color: var(--accent-blue);
+    flex-shrink: 0;
+}
+
+.full-backup-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    /* 作为 .modal-content 的 flex 子项允许收缩，把滚动交给内部模块列表 */
+    min-height: 0;
+    flex: 1 1 auto;
+    padding: 14px 20px;
+}
+
+/* 提示条：危险（红）/ 信息（蓝） */
+.full-backup-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: var(--radius-md, 8px);
+    font-size: 13px;
+    line-height: 1.55;
+}
+
+.full-backup-alert svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.full-backup-alert.danger {
+    color: var(--danger-color);
+    background: color-mix(in srgb, var(--danger-color) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger-color) 35%, transparent);
+}
+
+.full-backup-alert.info {
+    color: var(--text-secondary);
+    background: color-mix(in srgb, var(--accent-blue) 8%, transparent);
+    border: 1px solid color-mix(in srgb, var(--accent-blue) 25%, transparent);
+}
+
+/* 警告（橙）：可继续操作但需要用户知情的情况，如头像缺失、体积过大 */
+.full-backup-alert.warn {
+    color: #b45309;
+    background: color-mix(in srgb, #d97706 10%, transparent);
+    border: 1px solid color-mix(in srgb, #d97706 35%, transparent);
+}
+
+/* 条件性警告条默认隐藏，由 JS 按勾选状态切换 display: flex */
+.full-backup-overwrite-warning,
+.full-backup-avatar-missing-warning,
+.full-backup-large-warning {
+    display: none;
+}
+
+.full-backup-meta {
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.full-backup-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.full-backup-toolbar-btns {
+    display: flex;
+    gap: 6px;
+}
+
+.full-backup-mini-btn {
+    padding: 3px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    background: var(--bg-light);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    cursor: pointer;
+}
+
+.full-backup-mini-btn:hover {
+    border-color: var(--accent-blue);
+}
+
+.full-backup-module-list {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border-color);
+    border-radius: var(--radius-md, 8px);
+    /* 弹窗高度受限时列表自身滚动，提示条与底部按钮始终可见；min-height 防止被压扁到看不见 */
+    overflow-y: auto;
+    min-height: 160px;
+    flex: 0 1 auto;
+    overscroll-behavior: contain;
+}
+
+.full-backup-dialog .full-backup-module-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border-color);
+    cursor: pointer;
+    transition: background 0.15s ease;
+    /* 覆盖 .modal-content label 的 block 布局与下边距 */
+    margin: 0;
+    font-size: inherit;
+}
+
+.full-backup-module-row:last-child {
+    border-bottom: none;
+}
+
+.full-backup-module-row:hover {
+    background: color-mix(in srgb, var(--accent-blue) 6%, transparent);
+}
+
+/* 选了“覆盖”策略的行左侧红条提醒 */
+.full-backup-module-row.overwrite {
+    box-shadow: inset 3px 0 0 var(--danger-color);
+}
+
+.full-backup-dialog .full-backup-module-label {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+}
+
+.full-backup-module-check {
+    flex-shrink: 0;
+    width: 16px;
+    height: 16px;
+    accent-color: var(--accent-blue);
+}
+
+.full-backup-module-main {
+    flex: 1;
+    min-width: 0;
+}
+
+.full-backup-module-name {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.full-backup-module-desc {
+    margin-top: 2px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    line-height: 1.45;
+}
+
+.full-backup-tag.danger {
+    font-size: 11px;
+    font-weight: 500;
+    padding: 0 6px;
+    border-radius: 4px;
+    color: var(--danger-color);
+    background: color-mix(in srgb, var(--danger-color) 12%, transparent);
+    border: 1px solid color-mix(in srgb, var(--danger-color) 35%, transparent);
+}
+
+.full-backup-count {
+    flex-shrink: 0;
+    font-size: 12px;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+/* 头像体积红字醒目展示 */
+.full-backup-size-danger {
+    flex-shrink: 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--danger-color);
+    white-space: nowrap;
+}
+
+.full-backup-dialog .full-backup-strategy {
+    width: auto;
+    flex-shrink: 0;
+    padding: 3px 6px;
+    font-size: 12px;
+    border-radius: 6px;
+    background: var(--bg-deep);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+}
+
+.full-backup-strategy:disabled {
+    opacity: 0.5;
+}
+
+.full-backup-locked {
+    flex-shrink: 0;
+    max-width: 160px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    text-align: right;
+    line-height: 1.4;
+}
+
+.full-backup-loading {
+    padding: 20px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+
+.full-backup-loading.danger {
+    color: var(--danger-color);
+}
+
+.full-backup-footnote {
+    margin: 0;
+    font-size: 12px;
+}
+
+.full-backup-confirm:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
+/* 单会话导出弹窗：头像附带选项 */
+.export-avatar-option .export-avatar-size {
+    margin-left: 4px;
+    font-weight: 600;
+    color: var(--danger-color);
+}
+
+/* 深色模式：加深行悬停与下拉背景，保证对比度 */
+body[data-theme="dark"] .full-backup-module-row:hover {
+    background: rgba(255, 255, 255, 0.04);
+}
+
+body[data-theme="dark"] .full-backup-dialog .full-backup-strategy {
+    background: #1f2128;
+    border-color: #4b4d5a;
+}
+
+/* 深色模式下橙色警告需要提亮，否则暗底上看不清 */
+body[data-theme="dark"] .full-backup-alert.warn {
+    color: #fbbf24;
+}
+
+body[data-theme="dark"] .full-backup-alert.danger,
+body[data-theme="dark"] .full-backup-size-danger,
+body[data-theme="dark"] .full-backup-tag.danger,
+body[data-theme="dark"] .export-avatar-option .export-avatar-size {
+    color: #f87171;
+}
+
+/* 进度条：默认隐藏，打包/恢复进行中由 JS 改为 block */
+.full-backup-progress {
+    display: none;
+    /* 水平内边距与 .full-backup-body 对齐，视觉上是同一内容区 */
+    padding: 0 20px 8px;
+}
+
+.full-backup-progress-track {
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+    background: color-mix(in srgb, var(--accent-blue) 15%, transparent);
+}
+
+.full-backup-progress-fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent-blue);
+    transition: width .2s ease;
+}
+
+.full-backup-progress-text {
+    margin-top: 6px;
+    font-size: 12px;
+    color: var(--text-secondary);
+}
+
+/* 深色模式：轨道用深灰底、进度条用亮蓝，保证暗底下对比度 */
+body[data-theme="dark"] .full-backup-progress-track {
+    background: #2b2d36;
+}
+
+body[data-theme="dark"] .full-backup-progress-fill {
+    background: #60a5fa;
+}
+
+/* 移动端：缩小内边距、策略区换行 */
+@media (max-width: 600px) {
+    .full-backup-body {
+        padding: 12px;
+    }
+    .full-backup-progress {
+        padding: 0 12px 8px;
+    }
+    .full-backup-module-row {
+        flex-wrap: wrap;
+    }
+    .full-backup-locked {
+        max-width: none;
+        width: 100%;
+        text-align: left;
+        padding-left: 26px;
+    }
+}

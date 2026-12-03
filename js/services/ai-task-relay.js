@@ -18,7 +18,8 @@ import { getSyncItem } from './sync-store.js?v=temp';
 import { formatMessagePipeline, renderFormattedContent, updateReasoningContainer } from '../renderer.js?v=temp';
 import { addOrUpdateMessageFooter, smartCollapseStateCheck, addCollapseButtonDuringStreaming } from '../message-manager.js?v=temp';
 import { scrollManager } from '../scroll-manager.js?v=temp';
-import { countTokens, throttle, escapeHtml, parseStreamingThinkContent } from '../utils.js?v=temp';
+import { countTokens, throttle, escapeHtml, parseStreamingThinkContent, extractThinkingFromContent, mergeReasoningParts } from '../utils.js?v=temp';
+import { extractUsageReasoningTokens, splitAssistantTokens } from './token-stats.js?v=temp';
 import { notify, toggleSendButton, updateScrollButtonsVisibility, updateAllDynamicUI } from '../ui-updater.js?v=temp';
 import { regexPatterns } from '../regex.js?v=temp';
 
@@ -332,7 +333,7 @@ export function bindExpiredCardActions(container, convId, branchIndex, msgIndex)
             }
             const branchFromIndex = targetMsgIndex - 1;
             if (branchFromIndex >= 0) {
-                handleSendMessage({ isBranching: true, branchFromIndex, skipBranchSummaryConfirm: true });
+                handleSendMessage({ isBranching: true, branchFromIndex });
             }
         });
     }
@@ -506,9 +507,24 @@ export async function pollAndStreamRelayTask({
                 }
                 after = (pollData.next_after !== undefined) ? pollData.next_after : (after + pollData.chunks.length);
 
+                // 思考链动态解析与正文净化，防止轮询过程中思考文本污染正文字符统计
+                const { thinkingContent, mainContent: cleanedContent, isThinkingComplete } = parseStreamingThinkContent(accumulatedContent);
+                const allReasoningParts = [];
+                if (accumulatedReasoning && accumulatedReasoning.trim()) {
+                    allReasoningParts.push({ content: accumulatedReasoning.trim(), source: 'field', order: -1 });
+                }
+                if (thinkingContent) {
+                    allReasoningParts.push({ content: thinkingContent, source: 'inline', order: 0 });
+                }
+
                 const { msg } = getTargetData();
                 if (msg) {
-                    msg.content = accumulatedContent;
+                    msg.content = cleanedContent;
+                    if (allReasoningParts.length > 0) {
+                        msg.reasoningParts = allReasoningParts;
+                    }
+                    msg.stats = msg.stats || {};
+                    msg.stats.tokenCount = countTokens((accumulatedReasoning ? accumulatedReasoning + '\n' : '') + accumulatedContent);
                 }
 
                 // 仅当用户正在查看该会话时才调度 DOM 节流渲染，避免跨会话游离渲染
@@ -519,24 +535,12 @@ export async function pollAndStreamRelayTask({
                         const liveContentEl = liveBubble.querySelector('.message-content') || liveBubble;
                         liveContentEl.classList.add('typing-cursor');
 
-                        // 思考链动态解析与渲染
-                        const { thinkingContent, mainContent: cleanedContent, isThinkingComplete } = parseStreamingThinkContent(accumulatedContent);
-                        const allReasoningParts = [];
-                        if (accumulatedReasoning && accumulatedReasoning.trim()) {
-                            allReasoningParts.push({ content: accumulatedReasoning.trim(), source: 'field', order: -1 });
-                        }
-                        if (thinkingContent) {
-                            allReasoningParts.push({ content: thinkingContent, source: 'inline', order: 0 });
-                        }
-
                         if (allReasoningParts.length > 0) {
-                            if (msg) msg.reasoningParts = allReasoningParts;
                             updateReasoningContainer(liveBubble, allReasoningParts, true, isThinkingComplete);
                         }
 
-                        const renderText = thinkingContent ? cleanedContent : accumulatedContent;
-                        const formattedHtml = await formatMessagePipeline(renderText, 'assistant');
-                        throttledRelayRender(liveContentEl, formattedHtml, liveBubble, msg || { content: accumulatedContent });
+                        const formattedHtml = await formatMessagePipeline(cleanedContent, 'assistant');
+                        throttledRelayRender(liveContentEl, formattedHtml, liveBubble, msg || { content: cleanedContent });
                     }
                 }
             }
@@ -550,6 +554,7 @@ export async function pollAndStreamRelayTask({
                     let finalBodyContent = '';
                     let finalReasoning = '';
                     let usageTokens = 0;
+                    let usageReasoningTokens = null;
 
                     if (pollData.result) {
                         const firstChoice = pollData.result.choices?.[0];
@@ -558,21 +563,14 @@ export async function pollAndStreamRelayTask({
                             finalReasoning = firstChoice.message?.reasoning_content || '';
                         }
                         usageTokens = pollData.result.usage?.completion_tokens || pollData.result.usage?.total_tokens || 0;
+                        usageReasoningTokens = extractUsageReasoningTokens(pollData.result.usage);
                     }
 
                     const rawFinalText = finalBodyContent || accumulatedContent;
-                    const { thinkingContent, mainContent: cleanedFinal } = parseStreamingThinkContent(rawFinalText);
-
-                    const allReasoningParts = [];
+                    const { reasoningParts: inlineParts, mainContent: cleanContent } = extractThinkingFromContent(rawFinalText);
                     const effectiveReasoning = finalReasoning || accumulatedReasoning;
-                    if (effectiveReasoning && effectiveReasoning.trim()) {
-                        allReasoningParts.push({ type: 'reasoning', content: effectiveReasoning.trim(), source: 'field', order: -1 });
-                    }
-                    if (thinkingContent) {
-                        allReasoningParts.push({ type: 'reasoning', content: thinkingContent, source: 'inline', order: 0 });
-                    }
-
-                    const cleanContent = thinkingContent ? cleanedFinal : rawFinalText;
+                    const allReasoningParts = mergeReasoningParts(effectiveReasoning, inlineParts);
+                    const fullTextForFallback = (effectiveReasoning ? `<thinking>${effectiveReasoning}</thinking>\n` : '') + rawFinalText;
 
                     if (msg) {
                         msg.content = cleanContent;
@@ -580,7 +578,10 @@ export async function pollAndStreamRelayTask({
                             msg.reasoningParts = allReasoningParts;
                         }
                         msg.stats = msg.stats || {};
-                        msg.stats.tokenCount = usageTokens || countTokens(rawFinalText);
+                        msg.stats.tokenCount = usageTokens || countTokens(fullTextForFallback);
+                        if (usageReasoningTokens !== null) {
+                            msg.stats.reasoningTokens = usageReasoningTokens;
+                        }
                         msg.relayStatus = 'completed';
                         msg.isRelayCompleted = true;
                         if (pollData.created_at && pollData.updated_at) {
@@ -597,7 +598,18 @@ export async function pollAndStreamRelayTask({
                         if (liveBubble) {
                             removeRelayStatusBadge(liveBubble);
                             if (allReasoningParts.length > 0) {
-                                updateReasoningContainer(liveBubble, allReasoningParts, false, true);
+                                const split = splitAssistantTokens(msg || {
+                                    content: cleanContent,
+                                    reasoningParts: allReasoningParts,
+                                    stats: {
+                                        tokenCount: usageTokens || countTokens(fullTextForFallback),
+                                        reasoningTokens: usageReasoningTokens
+                                    }
+                                });
+                                updateReasoningContainer(liveBubble, allReasoningParts, false, true, null, {
+                                    reasoningTokens: split.thinkTokens,
+                                    isEstimated: !split.isThinkOfficial
+                                });
                             }
                             const liveContentEl = liveBubble.querySelector('.message-content') || liveBubble;
                             const finalHtml = await formatMessagePipeline(cleanContent, 'assistant');
@@ -826,16 +838,10 @@ export async function recoverRelayTaskForConversation(convId) {
                     reasoning = choice?.message?.reasoning_content || '';
                 }
 
-                const { thinkingContent, mainContent: cleanedFinal } = parseStreamingThinkContent(fullContent);
-                const allReasoningParts = [];
-                if (reasoning && reasoning.trim()) {
-                    allReasoningParts.push({ type: 'reasoning', content: reasoning.trim(), source: 'field', order: -1 });
-                }
-                if (thinkingContent) {
-                    allReasoningParts.push({ type: 'reasoning', content: thinkingContent, source: 'inline', order: 0 });
-                }
-
-                const finalCleanContent = thinkingContent ? cleanedFinal : fullContent;
+                const { reasoningParts: inlineParts, mainContent: finalCleanContent } = extractThinkingFromContent(fullContent);
+                const allReasoningParts = mergeReasoningParts(reasoning, inlineParts);
+                const usageReasoningTokens = extractUsageReasoningTokens(pollData.result?.usage);
+                const fullTextForFallback = (reasoning ? `<thinking>${reasoning}</thinking>\n` : '') + fullContent;
 
                 lastMsg.content = finalCleanContent;
                 if (allReasoningParts.length > 0) {
@@ -843,7 +849,10 @@ export async function recoverRelayTaskForConversation(convId) {
                 }
                 const tokens = pollData.result?.usage?.completion_tokens || pollData.result?.usage?.total_tokens;
                 lastMsg.stats = lastMsg.stats || {};
-                lastMsg.stats.tokenCount = tokens || countTokens(fullContent);
+                lastMsg.stats.tokenCount = tokens || countTokens(fullTextForFallback);
+                if (usageReasoningTokens !== null) {
+                    lastMsg.stats.reasoningTokens = usageReasoningTokens;
+                }
                 lastMsg.relayStatus = 'completed';
                 lastMsg.isRelayCompleted = true;
                 if (pollData.created_at && pollData.updated_at) {
@@ -858,7 +867,11 @@ export async function recoverRelayTaskForConversation(convId) {
                     if (bubble) {
                         removeRelayStatusBadge(bubble);
                         if (allReasoningParts.length > 0) {
-                            updateReasoningContainer(bubble, allReasoningParts, false, true);
+                            const split = splitAssistantTokens(lastMsg);
+                            updateReasoningContainer(bubble, allReasoningParts, false, true, null, {
+                                reasoningTokens: split.thinkTokens,
+                                isEstimated: !split.isThinkOfficial
+                            });
                         }
                         const contentEl = bubble.querySelector('.message-content') || bubble;
                         const formattedHtml = await formatMessagePipeline(finalCleanContent, 'assistant');

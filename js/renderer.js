@@ -16,6 +16,7 @@ import {
 } from './message-manager.js?v=temp';
 import { openAvatarPreview, DEFAULT_AVATAR } from './modals.js?v=temp';
 import { extractThinkingFromContent, parseStreamingThinkContent, jsonToMarkdownTable, isFloorHiddenInConfig, isMessageHidden } from './utils.js?v=temp';
+import { splitAssistantTokens } from './services/token-stats.js?v=temp';
 import CodeBlockEnhancer from './code-block-enhancer.js?v=temp';
 import { regexPatterns } from './regex.js?v=temp';
 
@@ -24,6 +25,7 @@ import { initSharedStyleSheets, getSharedStyleSheets, allShadowRoots } from './r
 import { updateDomPreservingCodeBlocks } from './renderers/stream-renderer.js?v=temp';
 import { updateReasoningContainer, updateReasoningPartContent } from './renderers/reasoning-renderer.js?v=temp';
 import { formatMessagePipeline, enhanceJsonCodeBlocks } from './renderers/markdown-engine.js?v=temp';
+import { renderWelcomeGuide, destroyWelcomeGuide } from './welcome-guide.js?v=temp';
 // Re-export UI populators for compatibility with main.js/settings-events.js
 export { populateApiSelector, populateModelSelector, populatePersonaSelector, renderApiEndpointsList, renderPersonaModal, renderRegexRulesList } from './ui-populator.js?v=temp';
 // Re-export markdown engine for external use if needed
@@ -55,6 +57,91 @@ async function getAvatarUrl(avatarId) {
 
     state.avatarUrlCache.set(avatarId, DEFAULT_AVATAR);
     return DEFAULT_AVATAR;
+}
+
+// — 为什么这么写 —
+// 1. 微信/QQ 等 IM 沉浸风格依赖气泡外侧头像区分对话双方，未上传自定义头像时若留白会破坏布局对称；
+// 2. 采用纯内联 SVG Data URI，确保纯内网离线环境下零外网请求、零闪烁且清晰区分用户与 AI 角色。
+const IMMERSIVE_DEFAULT_USER_AVATAR =
+    'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">' +
+        '<rect width="64" height="64" fill="#3b82f6"/>' +
+        '<circle cx="32" cy="24" r="11" fill="#ffffff" fill-opacity="0.94"/>' +
+        '<path d="M14 54c0-9.941 8.059-18 18-18s18 8.059 18 18" fill="#ffffff" fill-opacity="0.94"/>' +
+        '</svg>'
+    );
+
+const IMMERSIVE_DEFAULT_AI_AVATAR =
+    'data:image/svg+xml;utf8,' + encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">' +
+        '<rect width="64" height="64" fill="#64748b"/>' +
+        '<rect x="16" y="20" width="32" height="24" rx="8" fill="#ffffff" fill-opacity="0.94"/>' +
+        '<circle cx="26" cy="32" r="3.2" fill="#475569"/>' +
+        '<circle cx="38" cy="32" r="3.2" fill="#475569"/>' +
+        '<path d="M32 13v7" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round"/>' +
+        '<circle cx="32" cy="12" r="2.6" fill="#ffffff"/>' +
+        '</svg>'
+    );
+
+/**
+ * 构建 IM 沉浸风格专用的外侧头像槽位（默认 display: none，仅在微信/QQ等风格下显示）
+ * @param {'user'|'ai'|'error'} sender - 发送方标识
+ * @param {Object|null} conv - 当前会话对象
+ * @returns {HTMLDivElement} 外侧头像容器节点
+ */
+function createImmersiveOuterAvatar(sender, conv) {
+    const avatarWrap = document.createElement('div');
+    avatarWrap.className = `immersive-outer-avatar ${sender}`;
+
+    const img = document.createElement('img');
+    img.alt = sender === 'user' ? '用户头像' : 'AI 头像';
+    img.loading = 'lazy';
+
+    if (sender === 'user') {
+        const userAvatar = state.appSettings?.userAvatar;
+        if (userAvatar && userAvatar.type === 'indexeddb' && userAvatar.id) {
+            const avatarId = userAvatar.id;
+            if (state.avatarUrlCache.has(avatarId)) {
+                img.src = state.avatarUrlCache.get(avatarId);
+            } else {
+                img.src = IMMERSIVE_DEFAULT_USER_AVATAR;
+                // 若缓存尚未就绪则异步补齐，避免首次发送/切会话时闪烁或裂图
+                getAvatarUrl(avatarId).then((url) => {
+                    if (url && url !== DEFAULT_AVATAR) img.src = url;
+                });
+            }
+            avatarWrap.onclick = () => openAvatarPreview(avatarId, 'indexeddb');
+        } else if (typeof userAvatar === 'string' && userAvatar) {
+            img.src = userAvatar;
+            avatarWrap.onclick = () => openAvatarPreview(userAvatar, 'url');
+        } else {
+            img.src = IMMERSIVE_DEFAULT_USER_AVATAR;
+            avatarWrap.style.cursor = 'default';
+        }
+    } else {
+        const convAvatar = conv?.avatar;
+        if (convAvatar && convAvatar.type === 'indexeddb' && convAvatar.id) {
+            const avatarId = convAvatar.id;
+            if (state.avatarUrlCache.has(avatarId)) {
+                img.src = state.avatarUrlCache.get(avatarId);
+            } else {
+                img.src = IMMERSIVE_DEFAULT_AI_AVATAR;
+                getAvatarUrl(avatarId).then((url) => {
+                    if (url && url !== DEFAULT_AVATAR) img.src = url;
+                });
+            }
+            avatarWrap.onclick = () => openAvatarPreview(avatarId, 'indexeddb');
+        } else if (typeof convAvatar === 'string' && convAvatar) {
+            img.src = convAvatar;
+            avatarWrap.onclick = () => openAvatarPreview(convAvatar, 'url');
+        } else {
+            img.src = IMMERSIVE_DEFAULT_AI_AVATAR;
+            avatarWrap.style.cursor = 'default';
+        }
+    }
+
+    avatarWrap.appendChild(img);
+    return avatarWrap;
 }
 
 function escapeRegex(str) {
@@ -634,7 +721,14 @@ export async function displayMessage(message, index, highlightKeyword, visibleIn
 
     // Render reasoning content (AI only)
     if (sender === 'ai' && message._tempReasoningParts && message._tempReasoningParts.length > 0) {
-        updateReasoningContainer(messageDiv, message._tempReasoningParts, false, true);
+        const split = splitAssistantTokens({
+            ...message,
+            reasoningParts: message._tempReasoningParts
+        });
+        updateReasoningContainer(messageDiv, message._tempReasoningParts, false, true, null, {
+            reasoningTokens: split.thinkTokens,
+            isEstimated: !split.isThinkOfficial
+        });
         delete message._tempReasoningParts;
     }
 
@@ -812,6 +906,11 @@ export async function displayMessage(message, index, highlightKeyword, visibleIn
         });
     }
     addOrUpdateMessageFooter(messageDiv, message);
+    // Plan B：注入外侧头像槽位（默认 display:none，仅微信/QQ等 IM 沉浸风格展示）
+    const outerAvatarEl = createImmersiveOuterAvatar(sender, conv);
+    if (outerAvatarEl) {
+        messageWrapper.appendChild(outerAvatarEl);
+    }
     messageWrapper.appendChild(messageDiv);
     return messageWrapper;
 }
@@ -899,6 +998,8 @@ export async function renderChatMessages(options) {
     const thisRenderId = ++currentRenderId;
 
     dom.chatMessages.style.visibility = 'hidden';
+    // 清理上一轮新会话引导卡片的自动轮播定时器，避免开始对话或切会话后泄漏
+    destroyWelcomeGuide();
     dom.chatMessages.innerHTML = '';
     if (!conv) {
         displayWelcomeMessage();
@@ -1183,7 +1284,7 @@ async function renderMermaidDiagrams(shadow) {
 }
 
 export function displayWelcomeMessage(text = "您好！请选择一个角色和API模型并开始对话。") {
-    dom.chatMessages.innerHTML = `<div class="message-wrapper ai"><div class="message-bubble ai"><div class="message-header"><span class="sender-name">AI 助手</span></div><div class="message-content">${text}</div></div></div>`;
+    renderWelcomeGuide(dom.chatMessages, text);
 }
 
 export async function displayError(bubble, messageContent) {
