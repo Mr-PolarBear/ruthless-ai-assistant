@@ -120,10 +120,10 @@ function getOrCreateSheetOverlay() {
         const convId = currentActiveConvId;
         if (!convId) return;
 
+        const wasDesktopPopover = !!(sheetOverlay && sheetOverlay.classList.contains('desktop-popover'));
         closeConvActionsSheet();
 
-        // 延迟触发对应业务动作，使面板收起动画更自然
-        setTimeout(() => {
+        const triggerAction = () => {
             switch (action) {
                 case 'pin':
                     handlePinConversation(convId);
@@ -153,7 +153,16 @@ function getOrCreateSheetOverlay() {
                 default:
                     break;
             }
-        }, 120);
+        };
+
+        // — 为什么这么写 —
+        // 桌面端浮层直接淡出，无需等待移动端底部抽屉的收起延迟，立即呼起目标弹窗更跟手；
+        // 移动端底部抽屉保留短暂收起缓冲，避免抽屉与新弹窗重叠闪烁。
+        if (wasDesktopPopover) {
+            triggerAction();
+        } else {
+            setTimeout(triggerAction, 120);
+        }
     });
 
     // ESC 按键支持
@@ -282,16 +291,12 @@ export function openConvActionsSheet(convId, options = {}) {
  */
 export function closeConvActionsSheet() {
     if (sheetOverlay) {
+        // — 为什么这么写 —
+        // 关闭时切勿立即移除 desktop-popover 或清空内联 left/top！
+        // 否则在遮罩淡出过渡期间，桌面浮层会瞬间退化成移动端底部抽屉样式（出现“先往下滑消失”的异常闪动）。
+        // 模式切换与内联坐标重置已由 openConvActionsSheet() 在下次打开前统一处理。
         sheetOverlay.classList.remove('active');
-        // 关闭时同步清理浮层模式类与内联定位，确保下次打开（或切换到移动端尺寸）不残留
-        sheetOverlay.classList.remove('desktop-popover');
         unbindPopoverAutoClose();
-        const sheetEl = sheetOverlay.querySelector('.conv-actions-sheet');
-        if (sheetEl) {
-            sheetEl.style.left = '';
-            sheetEl.style.top = '';
-            sheetEl.style.maxHeight = '';
-        }
     }
     currentActiveConvId = null;
 }

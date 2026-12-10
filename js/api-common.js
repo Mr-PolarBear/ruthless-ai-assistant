@@ -193,17 +193,6 @@ export function assembleSystemMessages(chatHistoryMessages, currentConv, apiEndp
         });
     }
 
-    // 2.6 实时模式系统提示词注入（受 includeRealtime 控制，防止记忆总结/思维导图提炼等辅助任务被污染）
-    if (includeRealtime && currentConv && currentConv.realtimeMode && currentConv.realtimeMode.enabled && currentConv.realtimeMode.promptEnabled !== false) {
-        const realtimePrompt = (currentConv.realtimeMode.prompt || DEFAULT_REALTIME_PROMPT).trim();
-        if (realtimePrompt) {
-            finalMessages.push({
-                role: 'system',
-                content: realtimePrompt
-            });
-        }
-    }
-
     // 3. 动态解析并按注入位置（Anchor）分流备忘录条目
     const dynamicContext = { currentConv, apiEndpoint };
     const resolvedEntries = (enabledWorldBookEntries || []).map(entry => ({
@@ -443,6 +432,26 @@ function appendTextToMessageContent(msg, textToAppend) {
             content: entry.content
         }));
         chatStream.unshift(...startMessages);
+    }
+
+    // 4.4 实时模式系统提示词注入（紧跟在长期记忆总结之后、可见对话消息之前）
+    // — 为什么这么写 —
+    // 1. 缓存友好设计：实时模式开关随时可能被用户中途开启/关闭或修改提示词；
+    //    若放在顶部系统区（总结之前），一旦开关变动会导致其后的顶部备忘录与整份长期记忆总结的 Prefix Cache 全部击穿；
+    // 2. 挪到总结系统消息之后、第一条非 system 对话之前，开关实时模式时可完整保住“人设 + MCP + DB + 顶部备忘录 + 长期记忆总结”的前缀缓存；
+    // 3. 严格受 includeRealtime 控制，防止记忆总结、思维导图等辅助任务被污染。
+    if (includeRealtime && currentConv && currentConv.realtimeMode && currentConv.realtimeMode.enabled && currentConv.realtimeMode.promptEnabled !== false) {
+        const realtimePrompt = (currentConv.realtimeMode.prompt || DEFAULT_REALTIME_PROMPT).trim();
+        if (realtimePrompt) {
+            let insertIdx = 0;
+            while (insertIdx < chatStream.length && chatStream[insertIdx].role === 'system') {
+                insertIdx++;
+            }
+            chatStream.splice(insertIdx, 0, {
+                role: 'system',
+                content: realtimePrompt
+            });
+        }
     }
 
     finalMessages.push(...chatStream);

@@ -581,10 +581,46 @@ body[data-theme="light"] .message-bubble.user .message-floor {
 
 /* 耗时显示的特殊样式 */
 .message-stats span.stat-duration,
-.message-stats span:last-child:not(:nth-child(2)) {
+.message-stats span:last-child:not(:nth-child(2)):not(.stat-cache-hit) {
     background: linear-gradient(90deg, var(--accent-blue) 0%, var(--accent-blue-hover) 100%);
     color: white;
     font-weight: 600;
+}
+
+/* 前缀缓存命中率标签（浅色 / 深色双主题适配） */
+.message-stats span.stat-cache-hit {
+    cursor: help;
+    font-weight: 600;
+}
+
+.message-stats span.stat-cache-hit.cache-high {
+    background: rgba(16, 185, 129, 0.14);
+    color: #047857;
+}
+
+.message-stats span.stat-cache-hit.cache-mid {
+    background: rgba(59, 130, 246, 0.14);
+    color: #1d4ed8;
+}
+
+.message-stats span.stat-cache-hit.cache-zero {
+    background: rgba(148, 163, 184, 0.16);
+    color: var(--text-secondary);
+}
+
+body[data-theme="dark"] .message-stats span.stat-cache-hit.cache-high {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34d399;
+}
+
+body[data-theme="dark"] .message-stats span.stat-cache-hit.cache-mid {
+    background: rgba(59, 130, 246, 0.22);
+    color: #60a5fa;
+}
+
+body[data-theme="dark"] .message-stats span.stat-cache-hit.cache-zero {
+    background: rgba(148, 163, 184, 0.18);
+    color: #94a3b8;
 }
 
 .message-timestamp {

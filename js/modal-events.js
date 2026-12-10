@@ -35,6 +35,7 @@ import {
     fallbackCopyText
 } from './utils.js?v=temp';
 import { showLoadingOverlay, hideLoadingOverlay, notify, updateSummaryEditorLockState, updateSessionTokenBadge, updateHideSummaryBtnColor } from './ui-updater.js?v=temp';
+import { summarizeBranchCacheStats } from './services/token-stats.js?v=temp';
 import { addOrUpdateMessageFooter, updateMessageActions } from './message-manager.js?v=temp';
 import { switchToConversation, setHideSummaryForCurrentConversation, getHideSummaryForCurrentConversation, getHideSummaryForConversation, setHideSummaryForConversation } from './main.js?v=temp';
 import { saveConversation } from './db.js?v=temp';
@@ -2282,6 +2283,26 @@ function showSystemPromptModal() {
     if (regexExcludedCharsEl) regexExcludedCharsEl.textContent = excludedChars.toLocaleString();
     if (regexRowEl) {
         regexRowEl.style.display = excludedTokens > 0 ? 'block' : 'none';
+    }
+
+    // 累计前缀缓存命中统计（仅当当前分支存在接口返回的缓存记录时展示）
+    const activeBranchForCache = conv.branches ? conv.branches[conv.activeBranchIndex] : [];
+    const cacheSummary = summarizeBranchCacheStats(activeBranchForCache);
+    const cacheRowEl = document.getElementById('cache-hit-stats-row');
+    const cacheRateEl = document.getElementById('cache-hit-rate');
+    const cacheHitTokensEl = document.getElementById('cache-hit-tokens');
+    const cachePromptTokensEl = document.getElementById('cache-prompt-tokens');
+    const cacheRoundsEl = document.getElementById('cache-hit-rounds');
+    if (cacheRowEl) {
+        if (cacheSummary) {
+            if (cacheRateEl) cacheRateEl.textContent = `${cacheSummary.hitRate.toFixed(1)}%`;
+            if (cacheHitTokensEl) cacheHitTokensEl.textContent = cacheSummary.totalCachedTokens.toLocaleString();
+            if (cachePromptTokensEl) cachePromptTokensEl.textContent = cacheSummary.totalPromptTokens.toLocaleString();
+            if (cacheRoundsEl) cacheRoundsEl.textContent = String(cacheSummary.rounds);
+            cacheRowEl.style.display = 'block';
+        } else {
+            cacheRowEl.style.display = 'none';
+        }
     }
 
     dom.systemPromptModal.style.display = 'flex';

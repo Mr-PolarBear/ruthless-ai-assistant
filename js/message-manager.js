@@ -467,13 +467,24 @@ export function addOrUpdateMessageFooter(bubble, message) {
             : '';
 
         let tpsStr = '';
+        let cacheStr = '';
         let durationDisplay = '';
 
         if (message.stats) {
-            const { tokensPerSecond, duration } = message.stats;
+            const { tokensPerSecond, duration, promptTokens, cachedTokens } = message.stats;
             if (tokensPerSecond != null && !isNaN(tokensPerSecond)) {
                 const tpsVal = tokensPerSecond.toFixed(1);
                 tpsStr = `<span>${tpsVal} t/s</span>`;
+            }
+            // — 为什么这么写 —
+            // 仅当接口明确返回合法的 promptTokens 与 cachedTokens 时才渲染缓存命中率，
+            // Ollama 等未透出缓存字段的引擎不会出现虚假 0% 或异常 NaN。
+            if (typeof promptTokens === 'number' && Number.isFinite(promptTokens) && promptTokens > 0
+                && typeof cachedTokens === 'number' && Number.isFinite(cachedTokens) && cachedTokens >= 0) {
+                const safeCached = Math.min(Math.round(cachedTokens), Math.round(promptTokens));
+                const hitRate = Math.round((safeCached / promptTokens) * 1000) / 10;
+                const levelClass = hitRate >= 50 ? 'cache-high' : (hitRate > 0 ? 'cache-mid' : 'cache-zero');
+                cacheStr = `<span class="stat-cache-hit ${levelClass}" title="前缀缓存命中: ${safeCached.toLocaleString()} / ${Math.round(promptTokens).toLocaleString()} 输入 Tokens">缓存 ${hitRate.toFixed(1)}%</span>`;
             }
             if (duration != null && !isNaN(duration)) {
                 if (duration < 1) {
@@ -485,7 +496,7 @@ export function addOrUpdateMessageFooter(bubble, message) {
             }
         }
 
-        statsStr = `<div class="message-stats"><span>${mainCharCount} 正文字符</span><span${tokenTitleAttr}>${mainTokenCount} tokens</span>${tpsStr}${durationDisplay}</div>`;
+        statsStr = `<div class="message-stats"><span>${mainCharCount} 正文字符</span><span${tokenTitleAttr}>${mainTokenCount} tokens</span>${tpsStr}${cacheStr}${durationDisplay}</div>`;
     }
 
     let versionBadgeHtml = '';

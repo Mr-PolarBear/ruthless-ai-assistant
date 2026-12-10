@@ -7,6 +7,7 @@ import { dom, toggleMessageActions } from './dom.js?v=temp';
 import { state } from './state.js?v=temp';
 import { renderHistory } from './sidebar.js?v=temp'; // 乌鸦：导入会话历史渲染函数
 import { calculateConversationStats, copyTextToClipboard } from './utils.js?v=temp';
+import { summarizeBranchCacheStats } from './services/token-stats.js?v=temp';
 import { renderRegexRulesList } from './ui-populator.js?v=temp';
 import { scrollPillManager } from './services/scroll-pill-manager.js?v=temp';
 import { getNormalizedLastAutoSummaryFloor, calculateAutoSummaryTokenProgress } from './summary-manager.js?v=temp';
@@ -458,12 +459,15 @@ export function updateSessionTokenBadge() {
     if (!badge) return;
 
     const textSpan = document.getElementById('session-token-text');
+    const cacheBadge = document.getElementById('session-cache-badge');
+    const cacheRateSpan = document.getElementById('session-cache-rate');
 
     const convId = state.currentConversationId;
     const conv = state.conversations[convId];
     if (!conv) {
         if (textSpan) textSpan.textContent = '0 Tokens';
         else badge.textContent = '0 Tokens';
+        if (cacheBadge) cacheBadge.style.display = 'none';
         badge.title = '点击查看会话数据详情 (当前实际发送预估: 0 Tokens)';
         return;
     }
@@ -481,8 +485,20 @@ export function updateSessionTokenBadge() {
     if (textSpan) textSpan.textContent = formattedText;
     else badge.textContent = formattedText;
 
+    const activeBranch = conv.branches ? conv.branches[conv.activeBranchIndex] : [];
+    const cacheSummary = summarizeBranchCacheStats(activeBranch);
+    if (cacheBadge && cacheRateSpan) {
+        if (cacheSummary) {
+            cacheRateSpan.textContent = `${cacheSummary.hitRate.toFixed(1)}%`;
+            cacheBadge.style.display = 'inline-flex';
+        } else {
+            cacheBadge.style.display = 'none';
+        }
+    }
+    const cacheHint = cacheSummary ? ` / 缓存: ${cacheSummary.hitRate.toFixed(1)}%` : '';
+
     const regexHint = regexExcludedTokens > 0 ? ` (已排除正则过滤: -${regexExcludedTokens.toLocaleString()} Tokens)` : '';
-    badge.title = `点击查看会话数据详情 (实际发送预估: ${actualTokens.toLocaleString()} Tokens [消息正文: ${actualMainTokens.toLocaleString()} + 设定与备忘: ${actualSystemTokens.toLocaleString()}]${regexHint} / 历史总预估: ${totalTokens.toLocaleString()} / 已隐藏: ${hiddenTokens.toLocaleString()})`;
+    badge.title = `点击查看会话数据详情 (实际发送预估: ${actualTokens.toLocaleString()} Tokens [消息正文: ${actualMainTokens.toLocaleString()} + 设定与备忘: ${actualSystemTokens.toLocaleString()}]${regexHint} / 历史总预估: ${totalTokens.toLocaleString()} / 已隐藏: ${hiddenTokens.toLocaleString()}${cacheHint})`;
 }
 
 export function showLoadingOverlay() {

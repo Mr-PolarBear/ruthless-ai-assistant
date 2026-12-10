@@ -7,7 +7,14 @@ import { dom } from '../dom.js?v=temp';
 import { state } from '../state.js?v=temp';
 import { countTokens, escapeHtml, fallbackCopyText } from '../utils.js?v=temp';
 import { notify } from '../ui-updater.js?v=temp';
-import { buildApiRequest, processAndFilterMessages } from '../api-common.js?v=temp';
+import {
+    buildApiRequest,
+    processAndFilterMessages,
+    assembleSystemMessages,
+    getWorldBookContent,
+    applyRequestRegex,
+    filterInvalidMessagesForApi
+} from '../api-common.js?v=temp';
 
 let currentSimulatedData = null;
 let currentActiveTab = 'cards';
@@ -87,9 +94,26 @@ export function buildSimulatedPayload() {
         }
     }
 
-    // 容错兜底：若未配置端点或返回为空，直接使用 chatHistoryMessages
+    // 容错兜底：若当前会话未绑定有效 API 端点（如云同步/导入的跨设备会话原端点 ID 不存在），
+    // buildApiRequest 会返回 null；此时使用占位 openai-compatible 端点完整走完人设/备忘录/MCP/数据库/实时模式/正则组装，
+    // 确保模拟发送依然能 100% 透视真实提示词结构与 Token 预估。
+    const includeMcp = state.mcpSettings ? !!state.mcpSettings.enabled : true;
+    let isFallbackPreview = false;
     if (rawMessages.length === 0 && chatHistoryMessages.length > 0) {
-        rawMessages = chatHistoryMessages;
+        isFallbackPreview = true;
+        const enabledWorldBookEntries = getWorldBookContent({ enabledOnly: true, convId });
+        const fallbackEndpoint = { type: 'openai-compatible' };
+        const assembled = assembleSystemMessages(
+            chatHistoryMessages,
+            conv,
+            fallbackEndpoint,
+            enabledWorldBookEntries,
+            true,
+            includeMcp,
+            true
+        );
+        const regexApplied = applyRequestRegex(assembled, convId);
+        rawMessages = filterInvalidMessagesForApi(regexApplied).map(({ timestamp, ...rest }) => rest);
     }
 
     // — 为什么这么写 —
@@ -138,13 +162,14 @@ export function buildSimulatedPayload() {
             systemCount++;
             roleClass = 'role-system';
             const rtPrompt = (conv && conv.realtimeMode && conv.realtimeMode.prompt) || '';
-            if (textContent.includes('长期记忆总结') || textContent.includes('长期记忆摘要集') || textContent.includes('长期记忆结构化表格')) {
+            const convPersona = (conv && conv.personaId && state.personas) ? state.personas[conv.personaId] : state.currentPersona;
+            if (textContent.includes('长期记忆总结') || textContent.includes('长期记忆摘要集') || textContent.includes('长期记忆结构双表') || textContent.includes('长期记忆结构化表格')) {
                 sourceTag = '长期记忆注入';
             } else if (textContent.includes('【异地实时聊天规范】') || (rtPrompt && textContent.includes(rtPrompt.trim()))) {
                 sourceTag = '实时模式规范';
             } else if (state.appSettings && state.appSettings.mergeWorldBook && textContent.includes('---')) {
                 sourceTag = '合并系统上下文 (人设/备忘录/总结)';
-            } else if (state.currentPersona && textContent.includes(state.currentPersona.prompt || '___')) {
+            } else if (convPersona && convPersona.prompt && textContent.includes(convPersona.prompt.trim())) {
                 sourceTag = '角色提示词';
             } else {
                 sourceTag = '系统提示词 / 备忘录';
@@ -201,7 +226,7 @@ export function buildSimulatedPayload() {
     const targetModel = (apiPayload && apiPayload.body && apiPayload.body.model)
         || (apiPayload && apiPayload.model)
         || (activeApi && activeApi.model)
-        || '默认配置模型';
+        || (isFallbackPreview ? '未绑定端点 (按兼容格式预览)' : '默认配置模型');
 
     // 确保 apiPayload.body.messages 也保持净化后的 messages
     if (apiPayload && apiPayload.body && Array.isArray(apiPayload.body.messages)) {

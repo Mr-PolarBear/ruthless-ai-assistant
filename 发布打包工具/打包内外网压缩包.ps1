@@ -326,20 +326,23 @@ if ($isCdn) {
 Write-Host "[1/3] 正在扫描并过滤纯净源码文件..." -ForegroundColor Green
 
 # 排除启动脚本与所有批处理/脚本/文档文件，不打包后端及无关工程文件
+# 白名单放行根目录「更新日志.md」（更新日志弹窗动态读取此单点数据源）
 Get-ChildItem -Path $projectRoot | Where-Object {
     $name = $_.Name
     $ext = $_.Extension
     if ($name -match '^\.') { return $false }
     if ($excludeNames -contains $name) { return $false }
+    if ($name -eq '更新日志.md') { return $true }
     if ($ext -in @('.md', '.bat', '.ps1', '.zip', '.apk', '.log')) { return $false }
     return $true
 } | ForEach-Object {
     Copy-Item -Path $_.FullName -Destination (Join-Path $tempDir $_.Name) -Recurse -Force
 }
 
-# 兜底清理临时目录子文件夹中的非必要脚本、markdown 和临时文件
+# 兜底清理临时目录子文件夹中的非必要脚本、markdown 和临时文件（保留根目录 更新日志.md）
+$keepChangelogPath = Join-Path $tempDir '更新日志.md'
 Get-ChildItem -Path $tempDir -Recurse | Where-Object {
-    $_.Extension -in @('.md', '.bat', '.ps1', '.zip', '.apk', '.log')
+    $_.FullName -ne $keepChangelogPath -and $_.Extension -in @('.md', '.bat', '.ps1', '.zip', '.apk', '.log')
 } | Remove-Item -Force -ErrorAction SilentlyContinue
 
 # ——————————————————————————————————————————————————————————————————————

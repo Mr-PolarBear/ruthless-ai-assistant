@@ -30,17 +30,14 @@ export const DEFAULT_PROMPT_APPEND = `请参考【已知历史记忆摘要集】
 3. 【避免冗余】：不要重复上方已有的旧记忆内容，保持独立完整与高度精炼。`;
 
 export const DEFAULT_PROMPT_TABLE = `请根据【最新对话与上下文】，对【历史记录表】与【最新实体信息表】进行结构化维护。
-为了保证事实脉络完整与高效率，请不要重抄已有全部记录，请严格按照以下【更新 -> 删除 -> 新增追加】格式输出：
+为了保证事实脉络完整、历史不可篡改与高效率，请不要重抄已有全部记录，请严格按照以下格式输出：
 
-### 表1：历史记录表操作
-【更新】
-- 序号: 修改内容（例如: E2: 事件=补充说明在此处达成了重要共识。若无更新填：无）
-【删除】
-- 序号（例如: E5。若无删除填：无）
+### 表1：历史记录表操作（仅允许尾部新增追加，严禁修改或删除已有历史记录）
 【新增追加】
 | 时间 | 地点 | 涉及角色 | 事件 | 涉及物品 |
 | ... | ... | ... | ... | ... |
-（注意：【新增追加】严格固定为 5 列，第一列必须是“时间”，绝对禁止添加“序号”或 [E...] 列！系统会自动按序分配序号；时间列必须明确标注关键时间节点，若无明确时间线索默认从【第1年】起算；
+（注意：表1 仅允许追加最新发生的新重大事件，绝对禁止修改或删除已有记录！
+【新增追加】严格固定为 5 列，第一列必须是“时间”，绝对禁止添加“序号”或 [E...] 列！时间列必须明确标注关键时间节点，若无明确时间线索默认从【第1年】起算；
 ★【涉及物品】强约束：仅收录对剧情推进、因果转折、身份凭证、案件线索或生死利益具有重大关键影响的物品（如：密信、密旨、官凭令牌、毒药解药、重要账册、核心机密、定情信物等）；坚决禁止记录任何日常衣物（如外套、裙子、拖鞋）、日常家具陈设（如沙发、床单、夜灯）、无特殊因果作用的普通生活日用品。若本事件无关键影响物品，必须填“-”或“无”，严禁拿生活起居用品充数；若无新重大事件填：无）
 
 ### 表2：实体信息表操作
@@ -246,12 +243,14 @@ export function isLegacyDefaultPrompt(prompt, mode = 'recursive') {
         );
 
         if (isOfficialTable) {
-            // 旧版初代跑团双表（包含最新角色信息表或缺少 Diff Patch 三阶段）
+            // 旧版初代跑团双表（包含最新角色信息表或缺少 Diff Patch 阶段标记）
             if (trimmed.includes('最新角色信息表')) return true;
             if (!trimmed.includes('【更新】') || !trimmed.includes('【删除】') || !trimmed.includes('【新增追加】')) return true;
             // 旧版 Diff 提示词（缺少第1年时间列强制要求，或缺少物品/道具强负向排除规范）
             if (!trimmed.includes('第1年')) return true;
             if (!trimmed.includes('★【涉及物品】强约束') || !trimmed.includes('日常衣物') || !trimmed.includes('日常饮食消耗品')) return true;
+            // 旧版表1仍允许更新/删除的官方提示词，自动静默升级为“表1仅尾部追加”版本以保护前缀缓存
+            if (!trimmed.includes('仅允许尾部新增追加，严禁修改或删除已有历史记录')) return true;
         }
         return false;
     }
@@ -399,25 +398,28 @@ export function getSnapshotFullText(item) {
 }
 
 /**
- * 格式化双表数据为带业务序号的 Markdown 文本（用于 Diff Patch 协议注入大模型上下文）
+ * 格式化双表数据用于 Diff Patch 协议注入大模型上下文
+ * — 为什么这么写 —
+ * 1. 表1（历史记录表）已取消修改与删除、改为严格 Append-Only（仅尾部追加），因此不再注入 [E1..En] 序号列：
+ *    既杜绝模型看到序号后尝试改写旧行或误加序号列，又能与日常聊天的 formatTablesToMarkdown 表1格式保持一致，提升缓存友好度。
+ * 2. 表2（实体信息表）仍保留 [C1..Cn] 紧凑业务序号，供【更新】/【删除】精准定位。
  * @param {Array} eventHistory - 历史事件列表
  * @param {Array} characterInfo - 实体信息列表
- * @returns {string} 带业务序号的 Markdown 表格
+ * @returns {string} 格式化后的 Markdown 双表文本
  */
 export function formatTablesToMarkdownWithIndex(eventHistory = [], characterInfo = []) {
-    let md = '### 历史记录表 (已有记录)\n| 序号 | 时间 | 地点 | 涉及角色 | 事件 | 涉及物品 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n';
+    let md = '### 历史记录表 (已有记录)\n| 时间 | 地点 | 涉及角色 | 事件 | 涉及物品 |\n| :--- | :--- | :--- | :--- | :--- |\n';
     if (Array.isArray(eventHistory) && eventHistory.length > 0) {
-        eventHistory.forEach((row, idx) => {
-            const seq = `[E${idx + 1}]`;
+        eventHistory.forEach(row => {
             const time = (row.time || '-').replace(/\|/g, '&#124;');
             const location = (row.location || '-').replace(/\|/g, '&#124;');
             const characters = (row.characters || '-').replace(/\|/g, '&#124;');
             const event = (row.event || '-').replace(/\|/g, '&#124;');
             const items = (row.items || '-').replace(/\|/g, '&#124;');
-            md += `| ${seq} | ${time} | ${location} | ${characters} | ${event} | ${items} |\n`;
+            md += `| ${time} | ${location} | ${characters} | ${event} | ${items} |\n`;
         });
     } else {
-        md += '| (暂无) | (暂无) | (暂无) | (暂无) | (暂无) | (暂无) |\n';
+        md += '| (暂无) | (暂无) | (暂无) | (暂无) | (暂无) |\n';
     }
 
     md += '\n### 最新实体信息表 (已有记录)\n| 序号 | 姓名 | 简介 | 最新状态说明 | 持有关键道具 |\n| :--- | :--- | :--- | :--- | :--- | :--- |\n';
@@ -780,58 +782,20 @@ export function applyTableDiffPatch(existingTableData = {}, patchText = '') {
     const eventPhases = extractPhases(eventSectionText);
     const charPhases = extractPhases(charSectionText);
 
-    // 1. 执行表1 (历史记录表) 事务
+    // 1. 执行表1 (历史记录表) 事务：严格仅允许尾部新增追加（Append-Only）
+    // — 为什么这么写 —
+    // 1. 历史记录表在发送给大模型时排在结构双表前半段，若允许修改或删除旧行，任何微调都会击穿整张历史表的 Prefix Cache；
+    // 2. 代码层物理忽略表1可能出现的【更新】/【删除】指令，确保历史记录只增不改、只增不删，兼顾缓存命中率与事实防篡改；
+    // 3. 若模型省略了【新增追加】标题直接在表1区域输出 Markdown 表格，自动兜底按追加解析。
     let mergedEvents = [...existingEvents];
 
-    if (eventPhases.updateText && !isNoneOrEmpty(eventPhases.updateText)) {
-        const updateLines = eventPhases.updateText.split('\n');
-        updateLines.forEach(line => {
-            const trimmed = line.trim().replace(/^[-*•]\s*/, '');
-            const idxMatch = trimmed.match(regexPatterns.diffPatchEventIndex);
-            if (!idxMatch) return;
-            const seqNum = parseInt(idxMatch[1], 10);
-            const targetIdx = seqNum - 1;
-            if (targetIdx >= 0 && targetIdx < mergedEvents.length) {
-                const target = mergedEvents[targetIdx];
-                const colonIdx = trimmed.indexOf(':') !== -1 ? trimmed.indexOf(':') : trimmed.indexOf('：');
-                const content = colonIdx !== -1 ? trimmed.substring(colonIdx + 1).trim() : trimmed;
-                if (content.includes('=')) {
-                    // — 为什么这么写 —
-                    // 仅按管道符 | 或 ｜ 切分键值对，严禁按中文逗号 ， 切分！
-                    // 彻底避免大模型在事件长句中使用逗号时整段文字被截断的重大灾难。
-                    const pairs = content.split(/\s*[|｜]\s*/);
-                    pairs.forEach(pair => {
-                        const eqIdx = pair.indexOf('=');
-                        if (eqIdx === -1) return;
-                        const k = pair.substring(0, eqIdx).trim();
-                        const v = pair.substring(eqIdx + 1).trim();
-                        if (!k || !v) return;
-                        if (k.includes('时间')) target.time = v;
-                        else if (k.includes('地点')) target.location = v;
-                        else if (k.includes('角色') || k.includes('人物')) target.characters = v;
-                        else if (k.includes('事件')) target.event = v;
-                        else if (k.includes('物品') || k.includes('道具') || k.includes('装备')) target.items = v;
-                    });
-                } else if (content && !isNoneOrEmpty(content)) {
-                    target.event = content;
-                }
-            }
-        });
+    let rawEventAppendText = eventPhases.appendText;
+    if (!rawEventAppendText && eventSectionText && !eventPhases.updateText && !eventPhases.deleteText && eventSectionText.includes('|')) {
+        rawEventAppendText = eventSectionText;
     }
 
-    if (eventPhases.deleteText && !isNoneOrEmpty(eventPhases.deleteText)) {
-        const deleteIndices = new Set();
-        const matches = eventPhases.deleteText.matchAll(regexPatterns.diffPatchEventIndexAll);
-        for (const m of matches) {
-            deleteIndices.add(parseInt(m[1], 10) - 1);
-        }
-        if (deleteIndices.size > 0) {
-            mergedEvents = mergedEvents.filter((_, idx) => !deleteIndices.has(idx));
-        }
-    }
-
-    if (eventPhases.appendText && !isNoneOrEmpty(eventPhases.appendText)) {
-        const histParsed = parseMarkdownTables(eventPhases.appendText, { defaultSection: 'history' });
+    if (rawEventAppendText && !isNoneOrEmpty(rawEventAppendText)) {
+        const histParsed = parseMarkdownTables(rawEventAppendText, { defaultSection: 'history' });
         if (histParsed.hasInvalidColumns) {
             console.warn('[applyTableDiffPatch] 历史记录表追加数据列数不足，拒绝合并，触发挂起单保护:', histParsed.invalidReason);
             return null; // 拒绝盲目合并，转交挂起单异常弹窗

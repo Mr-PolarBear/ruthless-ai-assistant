@@ -10,7 +10,7 @@ import { formatMessagePipeline, renderFormattedContent, updateReasoningContainer
 import { addOrUpdateMessageFooter, updateMessageActions, addCollapseButtonDuringStreaming, smartCollapseStateCheck } from '../message-manager.js?v=temp';
 import { updateFloatingButton } from '../floating-button.js?v=temp';
 import { countTokens, throttle, saveToLocalStorage, escapeHtml, extractThinkingFromContent, mergeReasoningParts, parseStreamingThinkContent, isFloorHiddenInConfig, isMessageHidden } from '../utils.js?v=temp';
-import { extractUsageReasoningTokens, splitAssistantTokens } from './token-stats.js?v=temp';
+import { extractUsageReasoningTokens, extractUsageCacheStats, splitAssistantTokens } from './token-stats.js?v=temp';
 import { scrollManager } from '../scroll-manager.js?v=temp';
 import { handleToolCalls, preRenderToolCallCards } from './mcp-handler.js?v=temp';
 // 乌鸦：多轮工具调用需要的额外导入
@@ -26,7 +26,7 @@ import { scrollPillManager } from './scroll-pill-manager.js?v=temp';
  * 乌鸦：创建调试响应日志
  */
 function createDebugResponseLog(responseData) {
-    const { requestUrl, finalContent, reasoningContent, totalTokens, responseTime, convId, branchIndex, msgIndex } = responseData;
+    const { requestUrl, finalContent, reasoningContent, totalTokens, responseTime, convId, branchIndex, msgIndex, rawUsage, cacheStats } = responseData;
 
     const debugResponse = {
         id: `debug_${Date.now()}`,
@@ -41,7 +41,9 @@ function createDebugResponseLog(responseData) {
                 finish_reason: 'stop'
             }
         ],
-        usage: { prompt_tokens: 0, completion_tokens: totalTokens, total_tokens: totalTokens },
+        // 优先透传接口返回的真实官方 usage（含 prompt_tokens / cached_tokens / prompt_cache_hit_tokens），无官方返回时才用估算兜底
+        usage: rawUsage || { prompt_tokens: 0, completion_tokens: totalTokens, total_tokens: totalTokens },
+        cache_stats: cacheStats || null,
         debug_info: { conversation_id: convId, branch_index: branchIndex, message_index: msgIndex, response_time: responseTime, timestamp: new Date().toISOString() }
     };
 
@@ -161,6 +163,11 @@ export async function handleNonStreamResponse(response, aiMessageId, convId, bra
         const apiReasoningTokens = extractUsageReasoningTokens(responseData.usage);
         if (apiReasoningTokens !== null) {
             lastMessage.stats.reasoningTokens = apiReasoningTokens;
+        }
+        const apiCacheStats = extractUsageCacheStats(responseData.usage, responseData);
+        if (apiCacheStats) {
+            lastMessage.stats.promptTokens = apiCacheStats.promptTokens;
+            lastMessage.stats.cachedTokens = apiCacheStats.cachedTokens;
         }
         if (typeof apiTokens === 'number' && apiTokens > 0) {
             lastMessage.stats.tokenCount = apiTokens;
@@ -706,6 +713,8 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
     let hasTriggeredFollowUp = false; // 乌鸦：跟踪是否触发了二次请求
     let officialUsageTokenCount = null; // 存储 API 官方返回的权威 Token 数量
     let officialReasoningTokenCount = null; // 存储 API 官方返回的推理/思考 Token 数量
+    let officialCacheStats = null; // 存储 API 官方返回的前缀缓存命中统计
+    let officialRawUsage = null; // 存储接口返回的原始 usage 对象（供调试日志透传）
     // 乌鸦：记录已预渲染的工具调用块 raw，避免每个 token 循环重复插入占位卡片
     const preRenderedToolBlocks = new Set();
 
@@ -725,16 +734,23 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
                     try {
                         const chunk = JSON.parse(dataStr);
 
-                        // 捕获 API 厂商返回的官方权威 usage 实例
-                        if (chunk && chunk.usage) {
-                            if (typeof chunk.usage.completion_tokens === 'number' && chunk.usage.completion_tokens > 0) {
-                                officialUsageTokenCount = chunk.usage.completion_tokens;
-                            } else if (typeof chunk.usage.total_tokens === 'number' && chunk.usage.total_tokens > 0) {
-                                officialUsageTokenCount = chunk.usage.total_tokens;
+                        // 捕获 API 厂商返回的官方权威 usage / llama.cpp timings 实例
+                        if (chunk && (chunk.usage || chunk.timings)) {
+                            if (chunk.usage) {
+                                officialRawUsage = chunk.usage;
+                                if (typeof chunk.usage.completion_tokens === 'number' && chunk.usage.completion_tokens > 0) {
+                                    officialUsageTokenCount = chunk.usage.completion_tokens;
+                                } else if (typeof chunk.usage.total_tokens === 'number' && chunk.usage.total_tokens > 0) {
+                                    officialUsageTokenCount = chunk.usage.total_tokens;
+                                }
+                                const usageReasoning = extractUsageReasoningTokens(chunk.usage);
+                                if (usageReasoning !== null) {
+                                    officialReasoningTokenCount = usageReasoning;
+                                }
                             }
-                            const usageReasoning = extractUsageReasoningTokens(chunk.usage);
-                            if (usageReasoning !== null) {
-                                officialReasoningTokenCount = usageReasoning;
+                            const usageCache = extractUsageCacheStats(chunk.usage, chunk);
+                            if (usageCache) {
+                                officialCacheStats = usageCache;
                             }
                         }
 
@@ -899,6 +915,10 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
             if (officialReasoningTokenCount !== null) {
                 lastMessage.stats.reasoningTokens = officialReasoningTokenCount;
             }
+            if (officialCacheStats) {
+                lastMessage.stats.promptTokens = officialCacheStats.promptTokens;
+                lastMessage.stats.cachedTokens = officialCacheStats.cachedTokens;
+            }
 
             // — 为什么这么写 —
             // 如果 SSE 流结束时拿到了 API 官方权威返回的 completion_tokens，
@@ -934,7 +954,9 @@ export async function handleStream(response, aiMessageId, convId, branchIndex, m
                 responseTime: ((Date.now() - (lastMessage.stats.startTime || Date.now())) / 1000).toFixed(2) + 's',
                 convId,
                 branchIndex,
-                msgIndex
+                msgIndex,
+                rawUsage: officialRawUsage,
+                cacheStats: officialCacheStats
             });
         }
 

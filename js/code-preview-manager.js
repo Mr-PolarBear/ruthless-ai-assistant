@@ -10,6 +10,7 @@ import { jsonToMarkdownTable } from './utils.js?v=temp';
 import CodeBlockEnhancer from './code-block-enhancer.js?v=temp';
 // 乌鸦：引入事件总线
 import { eventBus, EVENTS } from './services/event-bus.js?v=temp';
+import { attachSvgPreview } from './svg-preview-helper.js?v=temp';
 
 class CodePreviewManager {
     constructor() {
@@ -35,6 +36,9 @@ class CodePreviewManager {
 
         // 乌鸦：输入区按钮折叠状态
         this._inputControlsCollapsed = false;
+
+        // SVG 预览控制器实例（用于流式同步与关闭时清理定时器）
+        this._svgPreviewController = null;
 
         // 注册全局事件监听
         this._bindGlobalEvents();
@@ -134,6 +138,10 @@ class CodePreviewManager {
         const table = this.contentArea.querySelector('.json-table-view');
         if (table && table.style.display !== 'none') {
             return table;
+        }
+        const svgView = this.contentArea.querySelector('.svg-preview-view');
+        if (svgView && svgView.style.display !== 'none') {
+            return svgView.querySelector('.svg-canvas-stage') || svgView;
         }
         const pre = this.contentArea.querySelector('pre');
         return pre || this.contentArea;
@@ -477,6 +485,10 @@ class CodePreviewManager {
             this.observer.disconnect();
             this.observer = null;
         }
+        if (this._svgPreviewController) {
+            this._svgPreviewController.destroy();
+            this._svgPreviewController = null;
+        }
 
         this.currentBlockId = blockId;
         this.isActive = true;
@@ -607,6 +619,16 @@ class CodePreviewManager {
             }
         }
 
+        // 挂载 SVG 预览控制器（支持 svg / xml / 未标语言但以 <svg 开头，且兼容流式延后识别）
+        if (codeElement) {
+            this._svgPreviewController = attachSvgPreview(clone, codeElement);
+        }
+
+        const combinedContentUpdate = () => {
+            if (updateTableCallback) updateTableCallback();
+            if (this._svgPreviewController) this._svgPreviewController.onContentUpdate();
+        };
+
         this.contentArea.innerHTML = '';
         this.contentArea.appendChild(clone);
         this.sidebar.classList.add('active');
@@ -617,7 +639,7 @@ class CodePreviewManager {
             if (this.contentArea) this.contentArea.focus({ preventScroll: true });
         }, 50);
 
-        this.setupLiveSync(originalContainer, clone, updateTableCallback);
+        this.setupLiveSync(originalContainer, clone, combinedContentUpdate);
     }
 
     /**
@@ -659,6 +681,7 @@ class CodePreviewManager {
             // 乌鸦：独立同步类名（修复高亮延迟问题）
             if (originalCode.className !== cloneCode.className) {
                 cloneCode.className = originalCode.className;
+                contentChanged = true;
             }
 
             // 乌鸦：独立同步语言标签文字
@@ -666,6 +689,7 @@ class CodePreviewManager {
             const cloneLangTag = clone.querySelector('.code-lang-tag');
             if (originalLangTag && cloneLangTag && originalLangTag.textContent !== cloneLangTag.textContent) {
                 cloneLangTag.textContent = originalLangTag.textContent;
+                contentChanged = true;
             }
 
             // 乌鸦：调用回调刷新衍生内容（如表格）
@@ -692,13 +716,21 @@ class CodePreviewManager {
             }
         });
 
-        // 监听原始 code 元素的变化
+        // 监听原始 code 元素及语言标签的变化
         this.observer.observe(originalCode, {
             childList: true,
             characterData: true,
             subtree: true,
             attributes: true
         });
+        const originalLangTagNode = original.querySelector('.code-lang-tag');
+        if (originalLangTagNode) {
+            this.observer.observe(originalLangTagNode, {
+                childList: true,
+                characterData: true,
+                subtree: true
+            });
+        }
     }
 
     /**
@@ -711,6 +743,10 @@ class CodePreviewManager {
         if (this.observer) {
             this.observer.disconnect();
             this.observer = null;
+        }
+        if (this._svgPreviewController) {
+            this._svgPreviewController.destroy();
+            this._svgPreviewController = null;
         }
 
         this.sidebar.classList.remove('active');

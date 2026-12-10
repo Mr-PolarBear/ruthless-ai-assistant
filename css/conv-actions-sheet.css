@@ -221,6 +221,7 @@ body[data-theme="dark"] .conv-actions-sheet-cancel:active {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     display: block; /* 覆盖移动端 flex 布局，浮层改用 fixed 自由定位 */
+    transition: opacity 0.12s ease; /* 桌面浮层轻快原地淡出，不拖泥带水 */
 }
 
 /* 浮层本体：紧凑圆角卡片，位置由内联 left/top 控制 */

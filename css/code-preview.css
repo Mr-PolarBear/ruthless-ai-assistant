@@ -440,3 +440,143 @@ body[data-theme="dark"] .code-preview-sidebar {
 .json-table-view::-webkit-scrollbar-thumb:hover {
     background-color: var(--text-secondary);
 }
+
+/* 8. SVG 侧边栏原地预览视图 (svg-preview-view) */
+.code-preview-content .svg-preview-view {
+    flex-grow: 1;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background-color: var(--preview-code-bg);
+}
+
+.svg-preview-toolbar {
+    flex-shrink: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 14px;
+    background-color: var(--preview-header-bg);
+    border-bottom: 1px solid var(--preview-border-color);
+}
+
+.svg-toolbar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.svg-tool-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    height: 28px;
+    min-width: 28px;
+    padding: 0 8px;
+    border-radius: var(--radius-sm);
+    border: 1px solid var(--preview-border-color);
+    background-color: transparent;
+    color: var(--preview-text-color);
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.svg-tool-btn:hover {
+    background-color: rgba(var(--primary-rgb), 0.14);
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+.svg-tool-btn.active {
+    background-color: var(--accent-blue);
+    border-color: var(--accent-blue);
+    color: #ffffff;
+}
+
+.svg-zoom-label {
+    min-width: 52px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 500;
+}
+
+.svg-canvas-stage {
+    flex-grow: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
+}
+
+/* 浅色/默认主题下的棋盘格、浅底、深底 */
+.svg-canvas-stage[data-bg="checker"] {
+    --checker-a: #f8fafc;
+    --checker-b: #e2e8f0;
+    background-color: var(--checker-a);
+    background-image:
+        linear-gradient(45deg, var(--checker-b) 25%, transparent 25%),
+        linear-gradient(-45deg, var(--checker-b) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, var(--checker-b) 75%),
+        linear-gradient(-45deg, transparent 75%, var(--checker-b) 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+/* 深色模式下的棋盘格双色降低刺眼度 */
+body[data-theme="dark"] .svg-canvas-stage[data-bg="checker"] {
+    --checker-a: #161f30;
+    --checker-b: #1e293b;
+}
+
+.svg-canvas-stage[data-bg="light"] {
+    background-color: #ffffff;
+}
+
+.svg-canvas-stage[data-bg="dark"] {
+    background-color: #0f172a;
+}
+
+.svg-frame-wrap {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: auto;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+body[data-theme="dark"] .svg-frame-wrap {
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
+
+.svg-sandbox-frame {
+    display: block;
+    border: none;
+    background: transparent;
+}
+
+.svg-preview-placeholder {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 20px;
+    font-size: 0.9em;
+    color: var(--text-secondary);
+    background-color: var(--preview-header-bg);
+    border: 1px dashed var(--preview-border-color);
+    border-radius: var(--radius-md);
+}

@@ -363,6 +363,23 @@ body[data-theme="dark"] .session-token-badge-btn:hover {
     border-color: rgba(88, 166, 255, 0.5);
 }
 
+/* 顶栏 Token 徽章内嵌极简缓存率（Lucide 闪电图标 + 百分比，双主题适配） */
+.session-cache-inline {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    margin-left: 3px;
+    padding-left: 5px;
+    border-left: 1px solid rgba(25, 118, 210, 0.28);
+    color: #047857;
+    font-weight: 700;
+}
+
+body[data-theme="dark"] .session-cache-inline {
+    border-left-color: rgba(88, 166, 255, 0.32);
+    color: #34d399;
+}
+
 .quick-regex-btn,
 .simulate-send-btn {
     display: inline-flex;
@@ -2510,6 +2527,150 @@ body[data-theme="dark"] .scroll-nav-buttons button#scroll-to-bottom-btn.has-new 
 /* 优化 - 蓝色 */
 .changelog-item.opt::before {
     background: #2196F3;
+}
+
+/* 更新日志 Markdown 动态渲染：小节标题 */
+.changelog-section-title {
+    margin: 0.7rem 0 0.35rem;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.changelog-section-title:first-of-type {
+    margin-top: 0.25rem;
+}
+
+/* 更新日志 Markdown 动态渲染：缩进子条目列表 */
+.changelog-sublist {
+    list-style: disc;
+    margin: 0.25rem 0 0.35rem 1.15rem;
+    padding-left: 0.75rem;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    line-height: 1.55;
+}
+
+.changelog-sublist li {
+    margin: 0.2rem 0;
+}
+
+/* 更新日志行内代码片段 */
+.changelog-inline-code {
+    padding: 0.08rem 0.35rem;
+    border-radius: 4px;
+    background: var(--bg-light);
+    border: 1px solid var(--border-color);
+    font-family: var(--font-mono, Consolas, Monaco, monospace);
+    font-size: 0.82em;
+    color: var(--text-primary);
+    word-break: break-word;
+}
+
+/* 加载中 / 降级错误状态提示区 */
+.changelog-status-box {
+    padding: 2rem 1rem;
+    text-align: center;
+    color: var(--text-secondary);
+    font-size: 0.88rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.changelog-retry-btn {
+    padding: 0.4rem 1rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface, var(--bg-light));
+    color: var(--text-primary);
+    font-size: 0.84rem;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+}
+
+.changelog-retry-btn:hover {
+    border-color: var(--accent-blue);
+    color: var(--accent-blue);
+}
+
+body[data-theme="dark"] .changelog-inline-code {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.14);
+    color: #e2e8f0;
+}
+
+body[data-theme="dark"] .changelog-sublist {
+    color: #94a3b8;
+}
+
+body[data-theme="dark"] .changelog-retry-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #e2e8f0;
+}
+
+body[data-theme="dark"] .changelog-retry-btn:hover {
+    background: rgba(59, 130, 246, 0.18);
+    border-color: var(--accent-blue);
+}
+
+/* 更新日志：更早历史版本懒加载折叠区 */
+.changelog-older-wrapper {
+    padding: 0.75rem 0 0.25rem;
+    border-top: 1px dashed var(--border-color);
+}
+
+.changelog-older-toggle-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.9rem;
+    border-radius: var(--radius-md);
+    border: 1px solid var(--border-color);
+    background: var(--bg-light);
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.changelog-older-toggle-btn:hover {
+    color: var(--accent-blue);
+    border-color: var(--accent-blue);
+    background: var(--bg-surface, var(--bg-light));
+}
+
+.changelog-older-chevron {
+    transition: transform 0.2s ease;
+    flex-shrink: 0;
+}
+
+.changelog-older-toggle-btn.expanded .changelog-older-chevron {
+    transform: rotate(180deg);
+}
+
+.changelog-older-list {
+    margin-top: 0.35rem;
+}
+
+body[data-theme="dark"] .changelog-older-toggle-btn {
+    background: rgba(255, 255, 255, 0.04);
+    border-color: rgba(255, 255, 255, 0.12);
+    color: #94a3b8;
+}
+
+body[data-theme="dark"] .changelog-older-toggle-btn:hover {
+    background: rgba(59, 130, 246, 0.14);
+    border-color: var(--accent-blue);
+    color: #e2e8f0;
 }
 
 /* ===== 待开发功能路线图 ===== */

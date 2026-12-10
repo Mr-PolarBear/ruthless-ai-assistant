@@ -100,15 +100,13 @@ export const regexPatterns = {
   markdownHeading: new RegExp(`#+\\s+`, 'g'),
   multiNewlines: new RegExp(`\\n+`, 'g'),
 
-  // 结构双表 Diff Patch 协议：匹配表1/表2及更新/删除/追加操作块
+  // 结构双表 Diff Patch 协议：匹配表1/表2及更新/删除/追加操作块（表1已取消修改/删除，仅保留表2的 C 序号匹配）
   diffPatchEventHeader: new RegExp(`#{1,4}\\s*(?:表\\s*1[：:]\\s*)?(?:历史记录表|事件记录表)操作`, 'i'),
   diffPatchCharacterHeader: new RegExp(`#{1,4}\\s*(?:表\\s*2[：:]\\s*)?(?:最新角色信息表|角色信息表|最新实体信息表|实体信息表)操作`, 'i'),
   diffPatchUpdateBlock: new RegExp(`【更新】([\\s\\S]*?)(?=【删除】|【(?:新增追加|追加)】|#{1,4}|$)`, 'i'),
   diffPatchDeleteBlock: new RegExp(`【删除】([\\s\\S]*?)(?=【更新】|【(?:新增追加|追加)】|#{1,4}|$)`, 'i'),
   diffPatchAppendBlock: new RegExp(`【(?:新增追加|追加)】([\\s\\S]*?)(?=【更新】|【删除】|#{1,4}|$)`, 'i'),
-  diffPatchEventIndex: new RegExp(`^(?:\\[|【)?(?:E|e)?\\s*(\\d+)(?:\\]|】)?(?:[:：.、\\s]|$)`, 'i'),
   diffPatchCharacterIndex: new RegExp(`^(?:\\[|【)?(?:C|c)?\\s*(\\d+)(?:\\]|】)?(?:[:：.、\\s]|$)`, 'i'),
-  diffPatchEventIndexAll: new RegExp(`(?:\\[|【)?(?:E|e)?\\s*(\\d+)(?:\\]|】)?`, 'gi'),
   diffPatchCharacterIndexAll: new RegExp(`(?:\\[|【)?(?:C|c)?\\s*(\\d+)(?:\\]|】)?`, 'gi'),
 
   // 记忆卡片流解析：支持 **[阶段X（名称）]**、[阶段 X (范围)]: 内容、中国全角括号【阶段 X】、Markdown 标题 ### 阶段 X 及加粗 **阶段 X: 名称**
@@ -132,6 +130,15 @@ export const regexPatterns = {
   // 回收站与冲突对比：清理 HTML 标签展示纯文本摘要
   stripHtmlTags: new RegExp(`<[^>]*>`, 'g'),
 
+  // 更新日志 Markdown 解析：匹配版本标题（## 📅 2026-12-05 (v3.6.11)）、小节标题（### ...）、有序/无序主条目、缩进子条目与行内加粗/代码片段
+  changelogVersionHeading: new RegExp(`^##\\s+(?:[^0-9\\n]*?)(\\d{4}-\\d{2}-\\d{2})(?:\\s*[（(]([^)）]+)[)）])?`),
+  changelogSectionHeading: new RegExp(`^###\\s+(.+)$`),
+  changelogLeadingSymbols: new RegExp(`^[\\u{1F300}-\\u{1FAFF}\\u{2600}-\\u{27BF}\\uFE0F\\s]+`, 'u'),
+  changelogMainItem: new RegExp(`^(?:\\d+\\.|[-*•])\\s+(.+)$`),
+  changelogSubItem: new RegExp(`^\\s{2,}(?:[-*•]|\\d+\\.)\\s+(.+)$`),
+  changelogDivider: new RegExp(`^\\s*[-*_]{3,}\\s*$`),
+  changelogInlineToken: new RegExp(`(\\*\\*[^*]+\\*\\*|\`[^\`]+\`)`, 'g'),
+
   // AI 后台任务中转：匹配 SSE 数据行前缀
   sseDataLine: new RegExp(`^data:\\s*`),
   // AI 后台任务中转：匹配 SSE [DONE] 终态标记
@@ -140,5 +147,31 @@ export const regexPatterns = {
   // Token 统计拆分：提取流式开头未闭合思考标签内部的思考文本（示例："<think>推理中..." -> "推理中..."）
   unclosedThinkLeadingExtract: new RegExp(`^\\s*<(?:think|thinking)\\b[^>]*>([\\s\\S]*)$`, 'i'),
   // Token 统计估算：匹配连续英文字符与数字分段（示例："hello 123 世界" -> ["hello", "123"]）
-  engTokenSegment: new RegExp(`[a-zA-Z0-9]+`, 'g')
+  engTokenSegment: new RegExp(`[a-zA-Z0-9]+`, 'g'),
+
+  // SVG 代码预览：匹配可选 XML 声明/DOCTYPE/注释后的 <svg 起始标签（示例："<?xml ...?><svg ...>" -> true）
+  svgLeadingTag: new RegExp(`^(?:\\s|<\\?xml[\\s\\S]*?\\?>|<!DOCTYPE[\\s\\S]*?>|<!--[\\s\\S]*?-->)*<svg\\b`, 'i'),
+  // SVG 代码预览：匹配 <svg 根标签及其属性（用于检测/补齐 xmlns 与读取尺寸）
+  svgRootOpenTag: new RegExp(`<svg\\b([^>]*)>`, 'i'),
+  // SVG 代码预览：检测自闭合标签末尾斜杠
+  svgTrailingSlash: new RegExp(`\\/\\s*$`),
+  // SVG 代码预览：检测 <svg> 是否已声明 xmlns 属性（防止连字符前缀误匹配）
+  svgXmlnsAttr: new RegExp(`(?<![a-zA-Z0-9_-])xmlns\\s*=`, 'i'),
+  // SVG 代码预览：提取 viewBox 属性值及分隔符（示例：viewBox="0 0 100 100"）
+  svgViewBoxAttr: new RegExp(`(?<![a-zA-Z0-9_-])viewBox\\s*=\\s*["']([^"']+)["']`, 'i'),
+  svgViewBoxSplit: new RegExp(`[\\s,]+`),
+  // SVG 代码预览：提取纯数字或 px 单位的 width / height 属性（防止误匹配 stroke-width / line-height）
+  svgWidthAttr: new RegExp(`(?<![a-zA-Z0-9_-])width\\s*=\\s*["']\\s*([0-9]+(?:\\.[0-9]+)?)(?:px)?\\s*["']`, 'i'),
+  svgHeightAttr: new RegExp(`(?<![a-zA-Z0-9_-])height\\s*=\\s*["']\\s*([0-9]+(?:\\.[0-9]+)?)(?:px)?\\s*["']`, 'i'),
+  // SVG 代码预览：导出 PNG 时剥离任意单位（含 %/em/pt）的 width / height 属性
+  svgAnyWidthAttr: new RegExp(`(?<![a-zA-Z0-9_-])width\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>/]+)`, 'gi'),
+  svgAnyHeightAttr: new RegExp(`(?<![a-zA-Z0-9_-])height\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>/]+)`, 'gi'),
+  // SVG 代码预览：提取 <svg> 与 </svg> 标签位置（用于深度平衡截取首个完整 SVG）
+  svgTagToken: new RegExp(`<\\/?svg\\b[^>]*>`, 'gi'),
+  // SVG 代码预览：降级净化兜底，剥离 script / foreignObject 标签（含自闭合或未闭合）及事件属性、javascript: 伪协议
+  svgUnsafeTag: new RegExp(`<\\s*(script|foreignObject)\\b[^>]*>(?:[\\s\\S]*?<\\/\\s*\\1\\s*>)?`, 'gi'),
+  svgInlineEventAttr: new RegExp(`(?<=[\\s/])on[a-z]+\\s*=\\s*(?:"[^"]*"|'[^']*'|[^\\s>/]+)`, 'gi'),
+  svgJavascriptHref: new RegExp(`(?<![a-zA-Z0-9_-])(?:xlink:)?href\\s*=\\s*["']\\s*(?:java\\s*script|vbscript):[^"']*["']`, 'gi'),
+  // 文件名时间戳格式化：替换冒号与点号为连字符
+  exportTimestampSanitize: new RegExp(`[:.]`, 'g')
 };

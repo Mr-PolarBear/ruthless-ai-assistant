@@ -14,6 +14,7 @@ const copyItems = [
     'sidebar.html',
     'modals.html',
     'draw.html',
+    '更新日志.md',
     'favorite.ico',
     'css',
     'js',

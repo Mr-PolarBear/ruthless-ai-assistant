@@ -65,6 +65,115 @@ export function extractUsageReasoningTokens(usage) {
 }
 
 /**
+ * 从 API 响应的 usage 或原生扩展字段中提取官方前缀缓存命中统计
+ * — 为什么这么写 —
+ * 1. 兼容主流大厂与本地引擎的多套字段命名：
+ *    - OpenAI / Gemini / Qwen / 智谱 / SiliconFlow / 新版 llama-server: usage.prompt_tokens_details.cached_tokens
+ *    - OpenAI Responses 风格: usage.input_tokens_details.cached_tokens
+ *    - DeepSeek 官方: usage.prompt_cache_hit_tokens (+ prompt_cache_miss_tokens)
+ *    - Anthropic Claude 及中转: usage.cache_read_input_tokens (+ cache_creation_input_tokens)
+ *    - Moonshot / Kimi: usage.cached_tokens
+ *    - llama.cpp (llama-server) 原生扩展: rawResponse.timings.cache_n (+ timings.prompt_n)
+ * 2. 对于 Ollama 等未透出缓存字段的引擎，严格返回 null，绝不报错或展示虚假 0%。
+ *
+ * @param {object|null|undefined} usage - API 响应中的 usage 对象
+ * @param {object|null|undefined} [rawResponse=null] - 可选的完整响应/SSE chunk 对象（用于兼容 llama.cpp timings）
+ * @returns {{ promptTokens: number, cachedTokens: number, cacheHitRate: number }|null}
+ */
+export function extractUsageCacheStats(usage, rawResponse = null) {
+    const u = (usage && typeof usage === 'object') ? usage : null;
+    const timings = (rawResponse && typeof rawResponse === 'object' && rawResponse.timings && typeof rawResponse.timings === 'object')
+        ? rawResponse.timings
+        : null;
+
+    const pickNonNegativeInt = (vals) => {
+        for (const v of vals) {
+            if (typeof v === 'number' && Number.isFinite(v) && v >= 0) {
+                return Math.round(v);
+            }
+        }
+        return null;
+    };
+
+    const cachedTokens = pickNonNegativeInt([
+        u?.prompt_tokens_details?.cached_tokens,
+        u?.input_tokens_details?.cached_tokens,
+        u?.prompt_cache_hit_tokens,
+        u?.cache_read_input_tokens,
+        u?.cached_tokens,
+        timings?.cache_n
+    ]);
+
+    // 未返回任何缓存字段（如 Ollama OpenAI 兼容端点或老旧中转）时静默返回 null
+    if (cachedTokens === null) return null;
+
+    let promptTokens = pickNonNegativeInt([
+        u?.prompt_tokens,
+        u?.input_tokens
+    ]);
+
+    // Claude 原生风格中 input_tokens 可能不含 cache_read / cache_creation，需校准总输入分母
+    const cacheCreation = pickNonNegativeInt([u?.cache_creation_input_tokens]) || 0;
+    if (promptTokens !== null && u && typeof u.cache_read_input_tokens === 'number' && promptTokens < cachedTokens) {
+        promptTokens = promptTokens + cachedTokens + cacheCreation;
+    }
+
+    // DeepSeek 兜底：若仅返回 hit + miss
+    if ((promptTokens === null || promptTokens <= 0) && u && typeof u.prompt_cache_miss_tokens === 'number' && Number.isFinite(u.prompt_cache_miss_tokens)) {
+        promptTokens = cachedTokens + Math.max(0, Math.round(u.prompt_cache_miss_tokens));
+    }
+
+    // llama.cpp 原生 timings 兜底：总输入 = cache_n + prompt_n
+    if ((promptTokens === null || promptTokens <= 0) && timings && typeof timings.prompt_n === 'number' && Number.isFinite(timings.prompt_n)) {
+        promptTokens = cachedTokens + Math.max(0, Math.round(timings.prompt_n));
+    }
+
+    if (promptTokens === null || promptTokens <= 0) return null;
+
+    const safeCached = Math.min(cachedTokens, promptTokens);
+    const cacheHitRate = Math.round((safeCached / promptTokens) * 1000) / 10;
+
+    return {
+        promptTokens,
+        cachedTokens: safeCached,
+        cacheHitRate
+    };
+}
+
+/**
+ * 汇总当前分支所有已记录缓存统计的 AI 回复，计算累计前缀缓存命中率
+ * @param {Array} messages - 分支消息数组
+ * @returns {{ rounds: number, totalPromptTokens: number, totalCachedTokens: number, hitRate: number }|null}
+ */
+export function summarizeBranchCacheStats(messages) {
+    if (!Array.isArray(messages) || messages.length === 0) return null;
+
+    let rounds = 0;
+    let totalPromptTokens = 0;
+    let totalCachedTokens = 0;
+
+    for (const msg of messages) {
+        if (!msg || msg.role !== 'assistant' || !msg.stats) continue;
+        const pt = msg.stats.promptTokens;
+        const ct = msg.stats.cachedTokens;
+        if (typeof pt === 'number' && Number.isFinite(pt) && pt > 0 && typeof ct === 'number' && Number.isFinite(ct) && ct >= 0) {
+            rounds++;
+            totalPromptTokens += Math.round(pt);
+            totalCachedTokens += Math.min(Math.round(ct), Math.round(pt));
+        }
+    }
+
+    if (rounds === 0 || totalPromptTokens <= 0) return null;
+
+    return {
+        rounds,
+        totalPromptTokens,
+        totalCachedTokens,
+        hitRate: Math.round((totalCachedTokens / totalPromptTokens) * 1000) / 10
+    };
+}
+
+/**
  * 从消息文本中剥离思考标签，同时返回纯净正文与内联思考片段
  * 兼容多段 <think>/<thinking>、大小写标签以及开头未闭合的流式中断兜底
  * @param {string} rawContent - 消息原始 content 字符串

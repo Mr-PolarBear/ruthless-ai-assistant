@@ -19,7 +19,7 @@ import { formatMessagePipeline, renderFormattedContent, updateReasoningContainer
 import { addOrUpdateMessageFooter, smartCollapseStateCheck, addCollapseButtonDuringStreaming } from '../message-manager.js?v=temp';
 import { scrollManager } from '../scroll-manager.js?v=temp';
 import { countTokens, throttle, escapeHtml, parseStreamingThinkContent, extractThinkingFromContent, mergeReasoningParts } from '../utils.js?v=temp';
-import { extractUsageReasoningTokens, splitAssistantTokens } from './token-stats.js?v=temp';
+import { extractUsageReasoningTokens, extractUsageCacheStats, splitAssistantTokens } from './token-stats.js?v=temp';
 import { notify, toggleSendButton, updateScrollButtonsVisibility, updateAllDynamicUI } from '../ui-updater.js?v=temp';
 import { regexPatterns } from '../regex.js?v=temp';
 
@@ -555,6 +555,7 @@ export async function pollAndStreamRelayTask({
                     let finalReasoning = '';
                     let usageTokens = 0;
                     let usageReasoningTokens = null;
+                    let usageCacheStats = null;
 
                     if (pollData.result) {
                         const firstChoice = pollData.result.choices?.[0];
@@ -564,6 +565,7 @@ export async function pollAndStreamRelayTask({
                         }
                         usageTokens = pollData.result.usage?.completion_tokens || pollData.result.usage?.total_tokens || 0;
                         usageReasoningTokens = extractUsageReasoningTokens(pollData.result.usage);
+                        usageCacheStats = extractUsageCacheStats(pollData.result.usage, pollData.result);
                     }
 
                     const rawFinalText = finalBodyContent || accumulatedContent;
@@ -581,6 +583,10 @@ export async function pollAndStreamRelayTask({
                         msg.stats.tokenCount = usageTokens || countTokens(fullTextForFallback);
                         if (usageReasoningTokens !== null) {
                             msg.stats.reasoningTokens = usageReasoningTokens;
+                        }
+                        if (usageCacheStats) {
+                            msg.stats.promptTokens = usageCacheStats.promptTokens;
+                            msg.stats.cachedTokens = usageCacheStats.cachedTokens;
                         }
                         msg.relayStatus = 'completed';
                         msg.isRelayCompleted = true;
@@ -841,6 +847,7 @@ export async function recoverRelayTaskForConversation(convId) {
                 const { reasoningParts: inlineParts, mainContent: finalCleanContent } = extractThinkingFromContent(fullContent);
                 const allReasoningParts = mergeReasoningParts(reasoning, inlineParts);
                 const usageReasoningTokens = extractUsageReasoningTokens(pollData.result?.usage);
+                const usageCacheStats = extractUsageCacheStats(pollData.result?.usage, pollData.result);
                 const fullTextForFallback = (reasoning ? `<thinking>${reasoning}</thinking>\n` : '') + fullContent;
 
                 lastMsg.content = finalCleanContent;
@@ -852,6 +859,10 @@ export async function recoverRelayTaskForConversation(convId) {
                 lastMsg.stats.tokenCount = tokens || countTokens(fullTextForFallback);
                 if (usageReasoningTokens !== null) {
                     lastMsg.stats.reasoningTokens = usageReasoningTokens;
+                }
+                if (usageCacheStats) {
+                    lastMsg.stats.promptTokens = usageCacheStats.promptTokens;
+                    lastMsg.stats.cachedTokens = usageCacheStats.cachedTokens;
                 }
                 lastMsg.relayStatus = 'completed';
                 lastMsg.isRelayCompleted = true;
